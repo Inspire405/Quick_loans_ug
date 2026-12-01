@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#102747">
+  <title>QUICK LOANS LTD | Uganda</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">QL</div>
+    <div>
+      <h2>QUICK LOANS LTD</h2>
+      <small>UGANDA</small>
+    </div>
+  </div>
+  <span class="currency">UGX</span>
+</header>
+
+<main class="container">
+
+  <section class="hero">
+    <div class="hero-content">
+      <span class="tag">FINANCIAL SERVICES</span>
+      <h1>Quick Loans.<br>Simple Application.</h1>
+      <p>Choose your loan and calculate your repayment.</p>
+    </div>
+    <div class="hero-image">
+      <img
+        src="/images/quick-loans-banner.jpg"
+        alt="Quick Loans Uganda"
+        onerror="this.style.display='none'"
+      >
+    </div>
+  </section>
+
+  <section class="loan-card">
+
+    <div class="section-heading">
+      <span class="step">01</span>
+      <div>
+        <h2>Loan Calculator</h2>
+        <p>Select your preferred loan options</p>
+      </div>
+    </div>
+
+    <form id="loanForm">
+
+      <label for="loanType">Choose loan category</label>
+      <select id="loanType" required>
+        <option value="">Select loan type</option>
+        <option value="Personal">Personal Loan</option>
+        <option value="Emergency">Emergency Loan</option>
+        <option value="School Fees">School Fees Loan</option>
+        <option value="Business">Business Loan</option>
+      </select>
+
+      <label for="amount">Loan amount (UGX)</label>
+      <input
+        type="number"
+        id="amount"
+        min="50000"
+        max="20000000"
+        step="10000"
+        value="500000"
+        required
+      >
+      <div class="range-label">
+        <span>UGX 50,000</span>
+        <span>UGX 20,000,000</span>
+      </div>
+
+      <label for="months">Repayment period</label>
+      <select id="months" required>
+        <option value="3">3 Months</option>
+        <option value="6">6 Months</option>
+        <option value="9">9 Months</option>
+        <option value="12">12 Months</option>
+        <option value="18">18 Months</option>
+        <option value="24">24 Months</option>
+        <option value="30">30 Months</option>
+        <option value="36">36 Months</option>
+        <option value="42">42 Months</option>
+        <option value="48">48 Months</option>
+      </select>
+
+      <div class="interest-info">
+        <span>Monthly interest rate</span>
+        <strong>8%</strong>
+        <small>Reducing balance method</small>
+      </div>
+
+      <div class="calculation">
+        <h3>Repayment Summary</h3>
+
+        <div class="result-row">
+          <span>Loan amount</span>
+          <strong id="displayAmount">UGX 500,000</strong>
+        </div>
+
+        <div class="result-row">
+          <span>Monthly instalment</span>
+          <strong id="monthlyPayment">UGX 0</strong>
+        </div>
+
+        <div class="result-row">
+          <span>Total interest</span>
+          <strong id="totalInterest">UGX 0</strong>
+        </div>
+
+        <div class="result-row total-row">
+          <span>Total repayment</span>
+          <strong id="totalRepayment">UGX 0</strong>
+        </div>
+      </div>
+
+      <p class="disclaimer">
+        Calculations are estimates based on an 8% monthly
+        reducing-balance rate. Final terms are subject to
+        eligibility assessment and a written loan agreement.
+      </p>
+
+      <button type="submit" class="continue-btn">
+        CONTINUE →
+      </button>
+
+    </form>
+  </section>
+
+  <footer>
+    <strong>QUICK LOANS LTD</strong>
+    <p>Uganda | All amounts in UGX</p>
+    <small>Review all loan costs and terms before accepting an offer.</small>
+  </footer>
+
+</main>
+
+<script src="/script.js"></script>
+
+</body>
+</html>
