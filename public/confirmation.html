@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#102747">
+  <title>Application Confirmation | QUICK LOANS LTD</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">QL</div>
+    <div>
+      <h2>QUICK LOANS LTD</h2>
+      <small>UGANDA</small>
+    </div>
+  </div>
+  <span class="currency">UGX</span>
+</header>
+
+<main class="container">
+  <section class="loan-card">
+
+    <div class="section-heading">
+      <span class="step">04</span>
+      <div>
+        <h2>Review Your Application</h2>
+        <p>Check your details before submitting</p>
+      </div>
+    </div>
+
+    <div id="applicationSummary">
+      <p>Loading your application details...</p>
+    </div>
+
+    <p class="disclaimer">
+      By submitting, you agree that the information provided will be
+      sent to Quick Loans Ltd for application review.
+    </p>
+
+    <button type="button" class="continue-btn" id="submitButton">
+      SUBMIT APPLICATION →
+    </button>
+
+    <p id="statusMessage" role="status"></p>
+
+  </section>
+</main>
+
+<script>
+const draft = JSON.parse(sessionStorage.getItem("quickLoansDraft") || "null");
+const details = JSON.parse(sessionStorage.getItem("quickLoansDetails") || "null");
+const references = JSON.parse(sessionStorage.getItem("quickLoansReferences") || "null");
+
+const summary = document.getElementById("applicationSummary");
+const submitButton = document.getElementById("submitButton");
+const statusMessage = document.getElementById("statusMessage");
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, function(character) {
+    return {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#039;"
+    }[character];
+  });
+}
+
+if (!draft || !details || !references) {
+  summary.innerHTML = "<p>Some application details are missing. Please return and complete all stages.</p>";
+  submitButton.disabled = true;
+} else {
+  summary.innerHTML = `
+    <h3>Loan Selection</h3>
+    <p>Loan category: <strong>${escapeHTML(draft.loanType)}</strong></p>
+    <p>Loan amount: <strong>${escapeHTML(draft.amount)}</strong></p>
+    <p>Repayment period: <strong>${escapeHTML(draft.months)} months</strong></p>
+    <p>Monthly instalment: <strong>${escapeHTML(draft.monthlyPayment)}</strong></p>
+
+    <h3>Applicant Details</h3>
+    <p>Full name: <strong>${escapeHTML(details.name)}</strong></p>
+    <p>Email: <strong>${escapeHTML(details.email)}</strong></p>
+    <p>Age: <strong>${escapeHTML(details.age)}</strong></p>
+    <p>Occupation: <strong>${escapeHTML(details.job)}</strong></p>
+
+    <h3>Application References</h3>
+    <p>Phone number: <strong>${escapeHTML(references.phone)}</strong></p>
+    <p>File reference: <strong>${escapeHTML(references.fileReference)}</strong></p>
+    <p>Date reference: <strong>${escapeHTML(references.dateReference)}</strong></p>
+    <p>Guarantor-count reference: <strong>${escapeHTML(references.guarantorReference)}</strong></p>
+  `;
+}
+
+submitButton.addEventListener("click", async function() {
+  if (!draft || !details || !references) return;
+
+  submitButton.disabled = true;
+  statusMessage.textContent = "Submitting your application...";
+
+  try {
+    const response = await fetch("/api/applications", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        ...draft,
+        ...details,
+        ...references
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.message || "Submission failed.");
+    }
+
+    sessionStorage.removeItem("quickLoansDraft");
+    sessionStorage.removeItem("quickLoansDetails");
+    sessionStorage.removeItem("quickLoansReferences");
+
+    summary.innerHTML = `
+      <h2>Application Submitted</h2>
+      <p>Your application has been received for review.</p>
+      <p>You will receive a notification when there is an update.</p>
+    `;
+
+    submitButton.style.display = "none";
+    statusMessage.textContent = "";
+
+  } catch (error) {
+    statusMessage.textContent = error.message;
+    submitButton.disabled = false;
+  }
+});
+</script>
+
+</body>
+</html>
