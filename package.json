@@ -1,0 +1,12 @@
+{
+  "name": "quick-loans-ug",
+  "version": "1.0.0",
+  "description": "Quick Loans UG loan application platform",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}
