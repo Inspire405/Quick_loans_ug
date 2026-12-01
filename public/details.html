@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#102747">
+  <title>Applicant Details | QUICK LOANS LTD</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">QL</div>
+    <div>
+      <h2>QUICK LOANS LTD</h2>
+      <small>UGANDA</small>
+    </div>
+  </div>
+  <span class="currency">UGX</span>
+</header>
+
+<main class="container">
+  <section class="loan-card">
+
+    <div class="section-heading">
+      <span class="step">02</span>
+      <div>
+        <h2>Applicant Details</h2>
+        <p>Please provide your personal information</p>
+      </div>
+    </div>
+
+    <form id="detailsForm">
+
+      <label for="name">Full name</label>
+      <input type="text" id="name" name="name"
+        placeholder="Enter your full name" required>
+
+      <label for="email">Email address</label>
+      <input type="email" id="email" name="email"
+        placeholder="Enter your email address" required>
+
+      <label for="age">Age</label>
+      <input type="number" id="age" name="age"
+        min="18" max="100" placeholder="Enter your age" required>
+
+      <label for="job">Occupation</label>
+      <input type="text" id="job" name="job"
+        placeholder="Enter your occupation" required>
+
+      <button type="submit" class="continue-btn">
+        CONTINUE →
+      </button>
+
+    </form>
+  </section>
+</main>
+
+<script>
+document.getElementById("detailsForm").addEventListener("submit", function(event) {
+  event.preventDefault();
+
+  const details = {
+    name: document.getElementById("name").value.trim(),
+    email: document.getElementById("email").value.trim(),
+    age: Number(document.getElementById("age").value),
+    job: document.getElementById("job").value.trim()
+  };
+
+  if (!details.name || !details.email || !details.job ||
+      !Number.isInteger(details.age) ||
+      details.age < 18 || details.age > 100) {
+    alert("Please enter valid details.");
+    return;
+  }
+
+  sessionStorage.setItem("quickLoansDetails", JSON.stringify(details));
+  window.location.href = "/references.html";
+});
+</script>
+
+</body>
+</html>
