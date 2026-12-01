@@ -10,20 +10,18 @@ app.use(express.static(path.join(__dirname, "public")));
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const ADMIN_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
+const ADMIN_USER_ID = process.env.TELEGRAM_ADMIN_USER_ID || ADMIN_CHAT_ID;
 
 const applications = new Map();
 
 function calculateLoan(amount, months) {
-  const rate = 0.08;
-  const monthlyPayment =
-    amount * rate / (1 - Math.pow(1 + rate, -months));
-
-  const total = monthlyPayment * months;
+  const totalInterest = amount * 0.08;
+  const totalRepayment = amount + totalInterest;
 
   return {
-    monthlyPayment: Math.round(monthlyPayment),
-    totalInterest: Math.round(total - amount),
-    totalRepayment: Math.round(total)
+    monthlyPayment: Math.round(totalRepayment / months),
+    totalInterest: Math.round(totalInterest),
+    totalRepayment: Math.round(totalRepayment)
   };
 }
 
@@ -60,18 +58,32 @@ app.post("/api/applications", async (req, res) => {
       phone,
       loanType,
       amount,
-      months
+      months,
+      fileReference,
+      dateReference,
+      guarantorReference
     } = req.body;
 
-    if (!name || !email || !job || !phone ||
-        !loanType || !amount || !months) {
+    if (
+      !name || !email || !job || !phone ||
+      !loanType || !amount || !months ||
+      !fileReference || !dateReference ||
+      !guarantorReference
+    ) {
       return res.status(400).json({
         error: "Please complete all required fields."
       });
     }
 
+    if (!/^[0-9]{4}$/.test(String(guarantorReference))) {
+      return res.status(400).json({
+        error: "The guarantor-count reference must contain four digits."
+      });
+    }
+
     const loanAmount = Number(amount);
     const period = Number(months);
+    const applicantAge = Number(age);
 
     if (
       !Number.isFinite(loanAmount) ||
@@ -83,6 +95,16 @@ app.post("/api/applications", async (req, res) => {
     ) {
       return res.status(400).json({
         error: "Invalid loan amount or repayment period."
+      });
+    }
+
+    if (
+      !Number.isInteger(applicantAge) ||
+      applicantAge < 18 ||
+      applicantAge > 100
+    ) {
+      return res.status(400).json({
+        error: "Invalid applicant age."
       });
     }
 
@@ -99,26 +121,22 @@ app.post("/api/applications", async (req, res) => {
       });
     }
 
-    if (!Number.isInteger(Number(age)) ||
-        Number(age) < 18 || Number(age) > 100) {
-      return res.status(400).json({
-        error: "Invalid applicant age."
-      });
-    }
-
     const id = crypto.randomUUID().slice(0, 8).toUpperCase();
     const repayment = calculateLoan(loanAmount, period);
 
     const application = {
       id,
-      name,
-      email,
-      age: Number(age),
-      job,
-      phone,
+      name: String(name).trim(),
+      email: String(email).trim(),
+      age: applicantAge,
+      job: String(job).trim(),
+      phone: String(phone).trim(),
       loanType,
       amount: loanAmount,
       months: period,
+      fileReference: String(fileReference).trim(),
+      dateReference: String(dateReference).trim(),
+      guarantorReference: String(guarantorReference).trim(),
       repayment,
       status: "Pending",
       createdAt: new Date().toISOString()
@@ -131,23 +149,29 @@ app.post("/api/applications", async (req, res) => {
       "━━━━━━━━━━━━━━━━",
       "📩 NEW LOAN APPLICATION",
       "",
-      `📁 File reference: ${id}`,
-      `👤 Name: ${name}`,
-      `📧 Email: ${email}`,
-      `🎂 Age: ${age}`,
-      `💼 Job: ${job}`,
-      `📱 Phone: ${phone}`,
+      `📁 Application ID: ${id}`,
+      `👤 Name: ${application.name}`,
+      `📧 Email: ${application.email}`,
+      `🎂 Age: ${application.age}`,
+      `💼 Occupation: ${application.job}`,
+      `📱 Phone: ${application.phone}`,
       "",
-      `📋 Loan type: ${loanType}`,
-      `💰 Amount: UGX ${loanAmount.toLocaleString("en-UG")}`,
-      `📅 Period: ${period} months`,
+      "📌 APPLICATION REFERENCES",
+      `File reference: ${application.fileReference}`,
+      `Date reference: ${application.dateReference}`,
+      `Four-digit reference: ${application.guarantorReference}`,
+      "",
+      "📋 LOAN DETAILS",
+      `Loan type: ${loanType}`,
+      `Amount: UGX ${loanAmount.toLocaleString("en-UG")}`,
+      `Period: ${period} months`,
       "",
       "📊 REPAYMENT ESTIMATE",
       `Monthly instalment: UGX ${repayment.monthlyPayment.toLocaleString("en-UG")}`,
-      `Total interest: UGX ${repayment.totalInterest.toLocaleString("en-UG")}`,
+      `Total interest (8%): UGX ${repayment.totalInterest.toLocaleString("en-UG")}`,
       `Total repayment: UGX ${repayment.totalRepayment.toLocaleString("en-UG")}`,
       "",
-      "⏳ Status: PENDING REVIEW"
+      "⏳ STATUS: PENDING REVIEW"
     ].join("\n");
 
     await telegram("sendMessage", {
@@ -172,7 +196,7 @@ app.post("/api/applications", async (req, res) => {
     res.json({
       success: true,
       reference: id,
-      message: "Application received for review."
+      message: "Your application has been received for review."
     });
 
   } catch (error) {
@@ -193,14 +217,16 @@ app.post("/webhook", async (req, res) => {
     }
 
     const query = update.callback_query;
-    const adminId = String(ADMIN_CHAT_ID);
-    const senderId = String(query.from.id);
 
-    if (senderId !== adminId) {
+    if (
+      !ADMIN_USER_ID ||
+      String(query.from.id) !== String(ADMIN_USER_ID)
+    ) {
       await telegram("answerCallbackQuery", {
         callback_query_id: query.id,
         text: "Unauthorized action."
       });
+
       return res.sendStatus(200);
     }
 
@@ -208,6 +234,11 @@ app.post("/webhook", async (req, res) => {
     const application = applications.get(id);
 
     if (!application || !["accept", "reject"].includes(action)) {
+      await telegram("answerCallbackQuery", {
+        callback_query_id: query.id,
+        text: "Application not found."
+      });
+
       return res.sendStatus(200);
     }
 
@@ -230,6 +261,7 @@ app.post("/webhook", async (req, res) => {
       text:
         `📁 Application: ${id}\n` +
         `👤 Customer: ${application.name}\n` +
+        `📱 Phone: ${application.phone}\n` +
         `Status: ${application.status.toUpperCase()}`
     });
 
