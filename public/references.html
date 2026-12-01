@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#102747">
+  <title>Application References | QUICK LOANS LTD</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">QL</div>
+    <div>
+      <h2>QUICK LOANS LTD</h2>
+      <small>UGANDA</small>
+    </div>
+  </div>
+  <span class="currency">UGX</span>
+</header>
+
+<main class="container">
+  <section class="loan-card">
+
+    <div class="section-heading">
+      <span class="step">03</span>
+      <div>
+        <h2>Application References</h2>
+        <p>Enter the references issued to you by Quick Loans Ltd</p>
+      </div>
+    </div>
+
+    <form id="referenceForm">
+
+      <label for="phone">Phone number</label>
+      <input type="tel" id="phone" name="phone"
+        placeholder="Enter your phone number" required>
+
+      <label for="fileReference">File reference</label>
+      <input type="text" id="fileReference"
+        placeholder="Enter your file reference" required>
+
+      <label for="dateReference">Date reference</label>
+      <input type="text" id="dateReference"
+        placeholder="Enter your date reference" required>
+
+      <label for="guarantorReference">Four-digit guarantor-count reference</label>
+      <input type="text" id="guarantorReference"
+        inputmode="numeric" maxlength="4"
+        pattern="[0-9]{4}"
+        placeholder="Enter four digits" required>
+
+      <p class="disclaimer">
+        These fields are for application-issued reference identifiers only.
+        Never enter mobile-money PINs, passwords or banking verification codes.
+      </p>
+
+      <button type="submit" class="continue-btn">
+        CONTINUE →
+      </button>
+
+    </form>
+  </section>
+</main>
+
+<script>
+document.getElementById("referenceForm").addEventListener("submit", function(event) {
+  event.preventDefault();
+
+  const references = {
+    phone: document.getElementById("phone").value.trim(),
+    fileReference: document.getElementById("fileReference").value.trim(),
+    dateReference: document.getElementById("dateReference").value.trim(),
+    guarantorReference: document.getElementById("guarantorReference").value.trim()
+  };
+
+  if (!/^[0-9]{4}$/.test(references.guarantorReference)) {
+    alert("The guarantor-count reference must contain four digits.");
+    return;
+  }
+
+  sessionStorage.setItem("quickLoansReferences", JSON.stringify(references));
+  window.location.href = "/confirmation.html";
+});
+</script>
+
+</body>
+</html>
