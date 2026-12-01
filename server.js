@@ -10,7 +10,7 @@ app.use(express.static(path.join(__dirname, "public")));
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const ADMIN_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
-const ADMIN_USER_ID = process.env.TELEGRAM_ADMIN_USER_ID || ADMIN_CHAT_ID;
+const ADMIN_USER_ID = process.env.TELEGRAM_ADMIN_USER_ID;
 
 const applications = new Map();
 
@@ -42,7 +42,7 @@ async function telegram(method, data) {
   const result = await response.json();
 
   if (!result.ok) {
-    throw new Error("Telegram request failed");
+    throw new Error(result.description || "Telegram request failed");
   }
 
   return result;
@@ -77,7 +77,7 @@ app.post("/api/applications", async (req, res) => {
 
     if (!/^[0-9]{4}$/.test(String(guarantorReference))) {
       return res.status(400).json({
-        error: "The guarantor-count reference must contain four digits."
+        error: "The four-digit reference is invalid."
       });
     }
 
@@ -196,7 +196,7 @@ app.post("/api/applications", async (req, res) => {
     res.json({
       success: true,
       reference: id,
-      message: "Your application has been received for review."
+      message: "Application received for review."
     });
 
   } catch (error) {
@@ -236,7 +236,16 @@ app.post("/webhook", async (req, res) => {
     if (!application || !["accept", "reject"].includes(action)) {
       await telegram("answerCallbackQuery", {
         callback_query_id: query.id,
-        text: "Application not found."
+        text: "Application not found or expired."
+      });
+
+      return res.sendStatus(200);
+    }
+
+    if (application.status !== "Pending") {
+      await telegram("answerCallbackQuery", {
+        callback_query_id: query.id,
+        text: "This application has already been reviewed."
       });
 
       return res.sendStatus(200);
@@ -268,7 +277,7 @@ app.post("/webhook", async (req, res) => {
     return res.sendStatus(200);
 
   } catch (error) {
-    console.error(error);
+    console.error("Webhook error:", error);
     return res.sendStatus(200);
   }
 });
@@ -277,6 +286,20 @@ app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, async () => {
   console.log(`QUICK LOANS LTD running on port ${PORT}`);
+
+  const baseUrl = process.env.RENDER_EXTERNAL_URL;
+
+  if (baseUrl) {
+    try {
+      await telegram("setWebhook", {
+        url: `${baseUrl}/webhook`
+      });
+
+      console.log("Telegram webhook registered successfully.");
+    } catch (error) {
+      console.error("Webhook registration failed:", error);
+    }
+  }
 });
