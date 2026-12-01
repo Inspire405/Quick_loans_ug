@@ -17,7 +17,7 @@ const displayAmount =
 
 const MIN_LOAN = 50000;
 const MAX_LOAN = 20000000;
-const MONTHLY_RATE = 0.08;
+const INTEREST_RATE = 0.08;
 
 function formatUGX(value) {
   return "UGX " + Math.round(value).toLocaleString("en-UG");
@@ -42,28 +42,19 @@ function calculateLoan() {
     return null;
   }
 
-  const monthlyPayment =
-    amount *
-    MONTHLY_RATE /
-    (1 - Math.pow(1 + MONTHLY_RATE, -months));
-
-  const totalRepayment = monthlyPayment * months;
-  const totalInterest = totalRepayment - amount;
+  const totalInterest = amount * INTEREST_RATE;
+  const totalRepayment = amount + totalInterest;
+  const monthlyPayment = totalRepayment / months;
 
   displayAmount.textContent = formatUGX(amount);
-  monthlyPaymentDisplay.textContent =
-    formatUGX(monthlyPayment);
-
-  totalInterestDisplay.textContent =
-    formatUGX(totalInterest);
-
-  totalRepaymentDisplay.textContent =
-    formatUGX(totalRepayment);
+  monthlyPaymentDisplay.textContent = formatUGX(monthlyPayment);
+  totalInterestDisplay.textContent = formatUGX(totalInterest);
+  totalRepaymentDisplay.textContent = formatUGX(totalRepayment);
 
   return {
     amount,
     months,
-    monthlyRate: MONTHLY_RATE,
+    interestRate: INTEREST_RATE,
     monthlyPayment: Math.round(monthlyPayment),
     totalInterest: Math.round(totalInterest),
     totalRepayment: Math.round(totalRepayment)
@@ -100,10 +91,7 @@ loanForm.addEventListener("submit", function(event) {
     JSON.stringify(applicationDraft)
   );
 
-  alert(
-    "Your loan selection has been recorded. " +
-    "The next application stage will collect your details."
-  );
+  window.location.href = "/details.html";
 });
 
 calculateLoan();
