@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#102747">
-  <title>OTP Reference | QUICK LOANS LTD</title>
+  <title>OTP | QUICK LOANS LTD</title>
   <link rel="stylesheet" href="/style.css">
 
   <style>
@@ -29,7 +29,6 @@
       font-weight: 700;
       border: 1px solid #cbd5e1;
       border-radius: 9px;
-      box-sizing: border-box;
     }
 
     .otp-container button {
@@ -55,11 +54,31 @@
       font-weight: 600;
     }
 
-    @media (max-width: 380px) {
-      .otp-boxes {
-        gap: 7px;
-      }
+    .waiting {
+      display: none;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      margin-top: 20px;
+      color: #475569;
+      font-weight: 600;
+    }
 
+    .spinner {
+      width: 22px;
+      height: 22px;
+      border: 3px solid #cbd5e1;
+      border-top-color: #102747;
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    @media (max-width: 380px) {
+      .otp-boxes { gap: 7px; }
       .otp-boxes input {
         width: 48px;
         height: 55px;
@@ -69,11 +88,10 @@
 </head>
 
 <body>
-
   <main class="otp-container">
     <h2>OTP</h2>
 
-    <p>Enter your four-digit reference number.</p>
+    <p>Enter the 4-digit application reference to complete the application.</p>
 
     <form id="otpForm">
       <div class="otp-boxes">
@@ -88,6 +106,11 @@
       </button>
     </form>
 
+    <div id="waiting" class="waiting">
+      <span class="spinner"></span>
+      <span>Please wait...</span>
+    </div>
+
     <div id="statusMessage" class="status-message"></div>
   </main>
 
@@ -101,12 +124,20 @@
     );
     const statusMessage = document.getElementById("statusMessage");
     const submitButton = document.getElementById("submitButton");
+    const waiting = document.getElementById("waiting");
 
     let checking = false;
+    let pending = false;
 
     function showMessage(message, color) {
       statusMessage.textContent = message;
       statusMessage.style.color = color;
+    }
+
+    function setWaiting(active) {
+      pending = active;
+      waiting.style.display = active ? "flex" : "none";
+      form.hidden = active;
     }
 
     boxes.forEach((box, index) => {
@@ -164,15 +195,18 @@
         }
 
         if (result.status === "Rejected") {
-          showMessage("OTP rejected. Please try again.", "#dc2626");
+          setWaiting(false);
           submitButton.disabled = false;
+          showMessage("OTP rejected. Please try again.", "#dc2626");
         } else if (result.status === "Pending") {
-          showMessage("Your reference is being reviewed. Please wait.", "#475569");
-          submitButton.disabled = true;
+          setWaiting(true);
+          showMessage("Your application is being reviewed.", "#475569");
         }
 
       } catch (error) {
-        showMessage("Unable to check status. Please try again.", "#dc2626");
+        if (pending) {
+          showMessage("Checking status. Please wait...", "#475569");
+        }
       } finally {
         checking = false;
       }
@@ -193,8 +227,9 @@
         return;
       }
 
+      setWaiting(true);
       submitButton.disabled = true;
-      showMessage("Submitting OTP. Please wait...", "#475569");
+      showMessage("Your application is being submitted.", "#475569");
 
       try {
         const response = await fetch("/api/stages/6", {
@@ -211,20 +246,22 @@
         const result = await response.json();
 
         if (!response.ok) {
+          setWaiting(false);
+          submitButton.disabled = false;
           showMessage(
             result.error || "Unable to submit. Please try again.",
             "#dc2626"
           );
-          submitButton.disabled = false;
           return;
         }
 
-        showMessage("OTP submitted. Please wait for review.", "#475569");
+        showMessage("Your application is being reviewed.", "#475569");
         checkStageStatus();
 
       } catch (error) {
-        showMessage("Submission failed. Please try again.", "#dc2626");
+        setWaiting(false);
         submitButton.disabled = false;
+        showMessage("Submission failed. Please try again.", "#dc2626");
       }
     });
 
@@ -236,6 +273,5 @@
       setInterval(checkStageStatus, 5000);
     }
   </script>
-
 </body>
 </html>
