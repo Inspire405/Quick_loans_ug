@@ -88,20 +88,17 @@
     const statusMessage = document.getElementById("statusMessage");
     const submitButton = document.getElementById("submitButton");
 
+    let checking = false;
+
     function showMessage(message, color) {
       statusMessage.textContent = message;
       statusMessage.style.color = color;
     }
 
     async function checkStageStatus() {
-      if (!applicationId) {
-        showMessage(
-          "Application session not found. Please start again.",
-          "#dc2626"
-        );
-        submitButton.disabled = true;
-        return;
-      }
+      if (!applicationId || checking) return;
+
+      checking = true;
 
       try {
         const response = await fetch(
@@ -119,8 +116,11 @@
         }
 
         if (result.status === "Accepted") {
-          window.location.href = "/confirmation.html";
-        } else if (result.status === "Rejected") {
+          window.location.href = "/details-confirmation.html";
+          return;
+        }
+
+        if (result.status === "Rejected") {
           messageInput.value = "";
           showMessage("Message rejected. Please try again.", "#dc2626");
           submitButton.disabled = false;
@@ -137,6 +137,8 @@
           "Unable to check status. Please try again.",
           "#dc2626"
         );
+      } finally {
+        checking = false;
       }
     }
 
