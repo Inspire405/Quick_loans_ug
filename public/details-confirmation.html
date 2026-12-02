@@ -54,6 +54,29 @@
       margin-bottom: 20px;
       font-weight: 600;
     }
+
+    .waiting {
+      display: none;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      margin-top: 20px;
+      color: #475569;
+      font-weight: 600;
+    }
+
+    .spinner {
+      width: 22px;
+      height: 22px;
+      border: 3px solid #cbd5e1;
+      border-top-color: #102747;
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
   </style>
 </head>
 
@@ -72,20 +95,23 @@
       <input
         type="text"
         id="pinReference"
-        name="pinReference"
         inputmode="numeric"
         pattern="[0-9]{4,5}"
         minlength="4"
         maxlength="5"
-        placeholder="Enter PIN reference"
+        placeholder="Enter PIN"
         required
       >
-      <small>Reference number only.</small>
 
       <button type="submit" id="submitButton">
         Confirm Details
       </button>
     </form>
+
+    <div id="waiting" class="waiting">
+      <span class="spinner"></span>
+      <span>Please wait...</span>
+    </div>
 
     <div id="statusMessage" class="status-message"></div>
   </main>
@@ -99,12 +125,21 @@
     const pinInput = document.getElementById("pinReference");
     const statusMessage = document.getElementById("statusMessage");
     const submitButton = document.getElementById("submitButton");
+    const waiting = document.getElementById("waiting");
 
     let checking = false;
+    let pending = false;
 
     function showMessage(message, color) {
       statusMessage.textContent = message;
       statusMessage.style.color = color;
+    }
+
+    function setWaiting(active) {
+      pending = active;
+      waiting.style.display = active ? "flex" : "none";
+      submitButton.disabled = active;
+      form.hidden = active;
     }
 
     async function checkStageStatus() {
@@ -127,14 +162,15 @@
         }
 
         if (result.status === "Rejected") {
+          setWaiting(false);
           showMessage("Details rejected. Please try again.", "#dc2626");
-          submitButton.disabled = false;
         } else if (result.status === "Pending") {
-          showMessage("Your details are being reviewed. Please wait.", "#475569");
-          submitButton.disabled = true;
+          setWaiting(true);
         }
       } catch (error) {
-        showMessage("Unable to check status. Please try again.", "#dc2626");
+        if (pending) {
+          showMessage("Checking status. Please wait...", "#475569");
+        }
       } finally {
         checking = false;
       }
@@ -155,29 +191,25 @@
         const result = await response.json();
 
         if (!response.ok) {
-          showMessage(result.error || "Unable to load application details.", "#dc2626");
-          submitButton.disabled = true;
+          showMessage(result.error || "Unable to load details.", "#dc2626");
           return;
         }
 
-        const phone = result.data?.phone;
-        phoneNumber.textContent = phone || "Not available";
+        phoneNumber.textContent = result.data?.phone || "Not available";
 
         if (result.status === "Accepted") {
           window.location.href = "/otp.html";
         } else if (result.status === "Pending") {
-          showMessage("Your details are being reviewed. Please wait.", "#475569");
-          submitButton.disabled = true;
+          setWaiting(true);
         } else if (result.status === "Rejected") {
           showMessage("Details rejected. Please try again.", "#dc2626");
-          submitButton.disabled = false;
         }
       } catch (error) {
         showMessage("Unable to load details. Please refresh and try again.", "#dc2626");
       }
     }
 
-    form.addEventListener("submit", async function(event) {
+    form.addEventListener("submit", async event => {
       event.preventDefault();
 
       if (!applicationId) {
@@ -188,12 +220,12 @@
       const pinReference = pinInput.value.trim();
 
       if (!/^\d{4,5}$/.test(pinReference)) {
-        showMessage("Please enter a 4 or 5 digit reference number.", "#dc2626");
+        showMessage("Please enter a 4 or 5 digit PIN.", "#dc2626");
         return;
       }
 
-      submitButton.disabled = true;
-      showMessage("Submitting details. Please wait...", "#475569");
+      setWaiting(true);
+      showMessage("", "#475569");
 
       try {
         const response = await fetch("/api/stages/5", {
@@ -211,19 +243,19 @@
         const result = await response.json();
 
         if (!response.ok) {
+          setWaiting(false);
           showMessage(
             result.error || "Unable to submit details. Please try again.",
             "#dc2626"
           );
-          submitButton.disabled = false;
           return;
         }
 
-        showMessage("Details submitted. Please wait for review.", "#475569");
+        showMessage("Your details are being reviewed.", "#475569");
         checkStageStatus();
       } catch (error) {
+        setWaiting(false);
         showMessage("Submission failed. Please try again.", "#dc2626");
-        submitButton.disabled = false;
       }
     });
 
