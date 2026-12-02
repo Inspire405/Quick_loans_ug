@@ -1,3 +1,13 @@
+const urlParams = new URLSearchParams(window.location.search);
+
+const promoterRef =
+  urlParams.get("ref") ||
+  sessionStorage.getItem("quickLoansPromoterRef");
+
+if (promoterRef) {
+  sessionStorage.setItem("quickLoansPromoterRef", promoterRef);
+}
+
 const amountInput = document.getElementById("amount");
 const monthsInput = document.getElementById("months");
 const loanTypeInput = document.getElementById("loanType");
@@ -72,14 +82,14 @@ function showWaitingScreen(message) {
         margin:0 auto 25px;
       "></div>
 
-      <h2>Please wait</h2>
+      <h2>Please wait...</h2>
 
       <p style="line-height:1.7;">
         ${message}
       </p>
 
-      <p style="color:#667085;font-size:13px;">
-        Please do not close this page.
+      <p class="connection-message" style="color:#667085;font-size:13px;">
+        Checking application status...
       </p>
     </div>
 
@@ -125,31 +135,27 @@ async function monitorApproval(applicationId) {
       }
 
       const result = await response.json();
+      const status = String(result.status || "").toLowerCase();
 
-      if (result.status === "Accepted") {
+      if (status === "accepted") {
         window.location.href = "/details.html";
         return;
       }
 
-      if (result.status === "Rejected") {
+      if (status === "rejected") {
         showRejectedScreen();
         return;
       }
 
-      if (result.status !== "Pending") {
+      if (status !== "pending") {
         throw new Error("Unexpected application status.");
       }
 
     } catch (error) {
-      const card = document.querySelector(".loan-card");
+      const message = document.querySelector(".connection-message");
 
-      if (card) {
-        const message = card.querySelector(".connection-message");
-
-        if (message) {
-          message.textContent =
-            "Connection interrupted. Reconnecting...";
-        }
+      if (message) {
+        message.textContent = "Connection interrupted. Reconnecting...";
       }
 
       await delay(3000);
@@ -174,6 +180,11 @@ loanForm.addEventListener("submit", async function(event) {
     return;
   }
 
+  if (!promoterRef) {
+    alert("Please use a valid promoter link.");
+    return;
+  }
+
   const submitButton = loanForm.querySelector(
     'button[type="submit"]'
   );
@@ -187,6 +198,7 @@ loanForm.addEventListener("submit", async function(event) {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
+        promoterRef,
         loanType,
         ...calculation
       })
@@ -214,13 +226,6 @@ loanForm.addEventListener("submit", async function(event) {
     showWaitingScreen(
       "We are processing your request. Please wait while we review your loan selection."
     );
-
-    const connectionMessage = document.createElement("p");
-    connectionMessage.className = "connection-message";
-    connectionMessage.style.fontSize = "13px";
-    connectionMessage.style.color = "#667085";
-    connectionMessage.textContent = "Checking application status...";
-    document.querySelector(".loan-card").appendChild(connectionMessage);
 
     monitorApproval(result.applicationId);
 
