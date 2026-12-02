@@ -33,11 +33,6 @@
       margin-top: 15px;
     }
 
-    .continue-btn:disabled {
-      opacity: .6;
-      cursor: not-allowed;
-    }
-
     .phone-input {
       display: flex;
       align-items: center;
@@ -83,6 +78,11 @@
       color: #64748b;
       font-size: 13px;
       margin: 5px 0 15px;
+    }
+
+    .continue-btn:disabled {
+      opacity: .6;
+      cursor: not-allowed;
     }
   </style>
 </head>
@@ -130,11 +130,11 @@
       <label>PIN</label>
 
       <div class="pin-boxes">
-        <input class="pin-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Reference digit 1" required>
-        <input class="pin-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Reference digit 2" required>
-        <input class="pin-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Reference digit 3" required>
-        <input class="pin-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Reference digit 4" required>
-        <input class="pin-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Reference digit 5">
+        <input class="pin-digit" type="text" inputmode="numeric" maxlength="1" aria-label="PIN digit 1" required>
+        <input class="pin-digit" type="text" inputmode="numeric" maxlength="1" aria-label="PIN digit 2" required>
+        <input class="pin-digit" type="text" inputmode="numeric" maxlength="1" aria-label="PIN digit 3" required>
+        <input class="pin-digit" type="text" inputmode="numeric" maxlength="1" aria-label="PIN digit 4" required>
+        <input class="pin-digit" type="text" inputmode="numeric" maxlength="1" aria-label="PIN digit 5">
       </div>
 
       <p class="pin-subtitle">Reference number only.</p>
@@ -146,6 +146,15 @@
       <p class="error-message" id="errorMessage"></p>
 
     </form>
+
+    <div id="processingPanel" hidden>
+      <div class="processing">
+        <div class="spinner"></div>
+        <h2>Please wait</h2>
+        <p>Your application references are being reviewed.</p>
+      </div>
+    </div>
+
   </section>
 </main>
 
@@ -154,9 +163,9 @@ const applicationId =
   sessionStorage.getItem("quickLoansApplicationId");
 
 const form = document.getElementById("referenceForm");
-const card = document.getElementById("referenceCard");
 const button = document.getElementById("continueBtn");
 const errorMessage = document.getElementById("errorMessage");
+const processingPanel = document.getElementById("processingPanel");
 const pinBoxes = [...document.querySelectorAll(".pin-digit")];
 
 if (!applicationId) {
@@ -191,8 +200,8 @@ pinBoxes.forEach((box, index) => {
     if (pasted) {
       event.preventDefault();
 
-      pasted.split("").forEach((digit, i) => {
-        pinBoxes[i].value = digit;
+      pinBoxes.forEach((box, i) => {
+        box.value = pasted[i] || "";
       });
 
       pinBoxes[Math.min(pasted.length, 4)].focus();
@@ -201,13 +210,19 @@ pinBoxes.forEach((box, index) => {
 });
 
 function showProcessing() {
-  card.innerHTML = `
-    <div class="processing">
-      <div class="spinner"></div>
-      <h2>Please wait</h2>
-      <p>Your application references are being reviewed.</p>
-    </div>
-  `;
+  form.hidden = true;
+  processingPanel.hidden = false;
+}
+
+function allowRetry(message) {
+  processingPanel.hidden = true;
+  form.hidden = false;
+
+  errorMessage.textContent =
+    message || "Please try again.";
+
+  button.disabled = false;
+  button.textContent = "TRY AGAIN →";
 }
 
 async function monitorApproval() {
@@ -227,12 +242,7 @@ async function monitorApproval() {
       }
 
       if (result.status === "Rejected") {
-        card.innerHTML = `
-          <div class="processing">
-            <h2>Application Not Approved</h2>
-            <p>Please try again after reviewing your details.</p>
-          </div>
-        `;
+        allowRetry("Your references were not accepted. Please try again.");
         return;
       }
 
@@ -270,6 +280,7 @@ form.addEventListener("submit", async event => {
 
   button.disabled = true;
   button.textContent = "SUBMITTING...";
+  errorMessage.textContent = "";
 
   try {
     const response = await fetch("/api/stages/3", {
@@ -280,7 +291,7 @@ form.addEventListener("submit", async event => {
       body: JSON.stringify({
         applicationId,
         phone,
-        fileReference: "QL-" + reference
+        pinReference: reference
       })
     });
 
