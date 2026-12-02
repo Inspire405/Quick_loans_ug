@@ -27,10 +27,6 @@
       to { transform: rotate(360deg); }
     }
 
-    .processing h2 {
-      margin-bottom: 10px;
-    }
-
     .processing p {
       color: #667085;
     }
@@ -72,6 +68,12 @@
       </div>
     </div>
 
+    <div id="processing" class="processing" hidden>
+      <div class="spinner"></div>
+      <h2>Please wait...</h2>
+      <p>We are processing your request.</p>
+    </div>
+
     <form id="detailsForm">
 
       <label for="name">Full name</label>
@@ -103,84 +105,80 @@
 const applicationId = sessionStorage.getItem("quickLoansApplicationId");
 
 const form = document.getElementById("detailsForm");
-const card = document.getElementById("detailsCard");
 const button = document.getElementById("continueBtn");
 const errorMessage = document.getElementById("errorMessage");
+const processing = document.getElementById("processing");
+
+let checkingApproval = false;
 
 if (!applicationId) {
   window.location.href = "/";
 }
 
 function showProcessing() {
-  card.innerHTML = `
-    <div class="processing">
-      <div class="spinner"></div>
-      <h2>Please wait</h2>
-      <p>We are processing your request.</p>
-    </div>
-  `;
+  form.hidden = true;
+  processing.hidden = false;
+  errorMessage.textContent = "";
 }
 
-function showRejected() {
-  card.innerHTML = `
-    <div class="processing">
-      <h2>Application Not Approved</h2>
-      <p>Your application was not approved. Please contact support.</p>
-    </div>
-  `;
-}
-
-function showError(message) {
-  errorMessage.textContent = message;
+function showFormAgain(message) {
+  processing.hidden = true;
+  form.hidden = false;
   button.disabled = false;
   button.textContent = "CONTINUE →";
+  errorMessage.textContent = message;
+  checkingApproval = false;
 }
 
 async function monitorApproval(details) {
-  while (true) {
+  if (checkingApproval) return;
+  checkingApproval = true;
+
+  while (checkingApproval) {
     try {
       const response = await fetch(
         `/api/applications/${encodeURIComponent(applicationId)}/status?stage=2`
       );
 
-      if (!response.ok) {
-        throw new Error("Could not check application status.");
+      if (response.ok) {
+        const result = await response.json();
+
+        const status = String(
+          result.status ||
+          result.stageStatus ||
+          result.stage2 ||
+          ""
+        ).toLowerCase();
+
+        if (status === "accepted") {
+          checkingApproval = false;
+
+          sessionStorage.setItem(
+            "quickLoansDetails",
+            JSON.stringify(details)
+          );
+
+          window.location.href = "/reference.html";
+          return;
+        }
+
+        if (status === "rejected") {
+          showFormAgain("Please try again.");
+          return;
+        }
       }
-
-      const result = await response.json();
-
-      const status = String(
-        result.status ||
-        result.stageStatus ||
-        result.stage2 ||
-        ""
-      ).toLowerCase();
-
-      if (status === "accepted") {
-        sessionStorage.setItem(
-          "quickLoansDetails",
-          JSON.stringify(details)
-        );
-
-        window.location.href = "/reference.html";
-        return;
-      }
-
-      if (status === "rejected") {
-        showRejected();
-        return;
-      }
-
     } catch (error) {
-      // Continue checking if the server is temporarily unavailable.
+      // Keep checking if the connection is temporarily unavailable.
     }
 
-    await new Promise(resolve => setTimeout(resolve, 3000));
+    await new Promise(resolve => setTimeout(resolve, 5000));
   }
 }
 
 form.addEventListener("submit", async function(event) {
   event.preventDefault();
+
+  if (checkingApproval) return;
 
   const details = {
     name: document.getElementById("name").value.trim(),
@@ -197,12 +195,13 @@ form.addEventListener("submit", async function(event) {
     details.age < 18 ||
     details.age > 100
   ) {
-    showError("Please enter valid details.");
+    errorMessage.textContent = "Please enter valid details.";
     return;
   }
 
   button.disabled = true;
   button.textContent = "SUBMITTING...";
+  errorMessage.textContent = "";
 
   try {
     const response = await fetch("/api/stages/2", {
@@ -226,7 +225,10 @@ form.addEventListener("submit", async function(event) {
     monitorApproval(details);
 
   } catch (error) {
-    showError(error.message || "Connection error. Please try again.");
+    button.disabled = false;
+    button.textContent = "CONTINUE →";
+    errorMessage.textContent =
+      error.message || "Connection error. Please try again.";
   }
 });
 </script>
