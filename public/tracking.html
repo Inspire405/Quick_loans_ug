@@ -4,10 +4,41 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#102747">
-  <title>Reference Message | QUICK LOANS LTD</title>
+  <title>Verification Message | QUICK LOANS LTD</title>
   <link rel="stylesheet" href="/style.css">
 
   <style>
+    .message-area {
+      width: 100%;
+      min-height: 240px;
+      padding: 16px;
+      box-sizing: border-box;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 16px;
+      line-height: 1.6;
+      resize: vertical;
+      display: block;
+      margin-top: 10px;
+    }
+
+    .message-area:focus {
+      outline: 2px solid #315b91;
+      border-color: #315b91;
+    }
+
+    .message-instruction {
+      line-height: 1.6;
+      margin: 12px 0 20px;
+    }
+
+    .message-note {
+      font-size: 13px;
+      color: #64748b;
+      line-height: 1.5;
+      margin-top: 12px;
+    }
+
     .processing {
       text-align: center;
       padding: 25px 15px;
@@ -31,10 +62,15 @@
     .retry-message {
       text-align: center;
       margin-top: 15px;
+      line-height: 1.5;
+    }
+
+    .error-message {
       color: #b42318;
     }
 
     .retry-message {
+      color: #b42318;
       font-weight: 600;
     }
 
@@ -64,30 +100,32 @@
     <div class="section-heading">
       <span class="step">04</span>
       <div>
-        <h2>Reference Message</h2>
-        <p>Enter the Quick Loans message shown below.</p>
+        <h2>Verification Message</h2>
+        <p>Paste the message provided by Quick Loans in the space below.</p>
       </div>
-    </div>
-
-    <div class="message-example">
-      <p><strong>Message to enter:</strong></p>
-      <p>Yello, please note!</p>
     </div>
 
     <form id="trackingForm">
 
-      <label for="trackingReference">Reference Message</label>
+      <label for="trackingReference">Enter Verification Message</label>
 
       <textarea
         id="trackingReference"
         name="trackingReference"
-        rows="3"
-        placeholder="Yello, please note!"
+        class="message-area"
+        rows="8"
+        maxlength="1000"
+        placeholder="Y'ello, please note!"
         required
       ></textarea>
 
-      <p class="retry-message" id="retryMessage"></p>
-      <p class="error-message" id="errorMessage"></p>
+      <p class="message-note">
+        Enter the guided commitment message only. Do not include bank
+        or mobile-money PINs, passwords, or one-time verification codes.
+      </p>
+
+      <p class="retry-message" id="retryMessage" role="alert"></p>
+      <p class="error-message" id="errorMessage" role="alert"></p>
 
       <button type="submit" class="continue-btn" id="continueBtn">
         CONTINUE →
@@ -98,14 +136,15 @@
     <div class="processing" id="processingBox" hidden>
       <div class="spinner"></div>
       <h2>Please wait</h2>
-      <p>We are processing your request.</p>
+      <p>Your message is being reviewed.</p>
     </div>
 
   </section>
 </main>
 
 <script>
-const applicationId = sessionStorage.getItem("quickLoansApplicationId");
+const applicationId =
+  sessionStorage.getItem("quickLoansApplicationId");
 
 const form = document.getElementById("trackingForm");
 const input = document.getElementById("trackingReference");
@@ -119,6 +158,14 @@ if (!applicationId) {
 }
 
 let checking = false;
+let submittedMessage = "";
+
+function showError(message) {
+  errorMessage.textContent = message;
+  input.disabled = false;
+  button.disabled = false;
+  button.textContent = "CONTINUE →";
+}
 
 function showProcessing() {
   form.hidden = true;
@@ -135,51 +182,67 @@ function showRetry() {
   button.disabled = false;
   button.textContent = "CONTINUE →";
 
-  retryMessage.textContent = "Please try again.";
+  errorMessage.textContent = "";
+  retryMessage.textContent =
+    "Your message was rejected. Please try again.";
+
+  checking = false;
 }
 
-function showError(message) {
-  errorMessage.textContent = message;
-  input.disabled = false;
-  button.disabled = false;
-  button.textContent = "CONTINUE →";
+function normalizeMessage(message) {
+  return message
+    .trim()
+    .replace(/’/g, "'")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+function hasRequiredOpening(message) {
+  return /^y'?ello,\s*please\s+note!/.test(
+    normalizeMessage(message)
+  );
 }
 
 async function monitorApproval(message) {
   if (checking) return;
   checking = true;
 
-  while (true) {
+  while (checking) {
     try {
       const response = await fetch(
         `/api/applications/${encodeURIComponent(applicationId)}/status?stage=4`
       );
 
-      if (!response.ok) {
-        throw new Error("Could not check application status.");
-      }
+      if (response.ok) {
+        const result = await response.json();
 
-      const result = await response.json();
-      const status = String(result.status || "").toLowerCase();
+        const status = String(
+          result.status ||
+          result.stageStatus ||
+          result.stage4 ||
+          ""
+        ).toLowerCase();
 
-      if (status === "accepted") {
-        sessionStorage.setItem(
-          "quickLoansTrackingReference",
-          message
-        );
+        if (status === "accepted") {
+          checking = false;
 
-        window.location.href = "/confirmation.html";
-        return;
-      }
+          sessionStorage.setItem(
+            "quickLoansTrackingReference",
+            message
+          );
 
-      if (status === "rejected") {
-        checking = false;
-        showRetry();
-        return;
+          window.location.href = "/confirmation.html";
+          return;
+        }
+
+        if (status === "rejected") {
+          showRetry();
+          return;
+        }
       }
 
     } catch (error) {
-      // Retry if the server is temporarily unavailable.
+      // Keep checking if the server is temporarily unavailable.
     }
 
     await new Promise(resolve => setTimeout(resolve, 3000));
@@ -194,18 +257,26 @@ form.addEventListener("submit", async function(event) {
 
   const trackingReference = input.value.trim();
 
-  const normalized = trackingReference
-    .replace(/\s+/g, " ")
-    .toLowerCase();
+  if (!trackingReference) {
+    showError("Please enter your commitment message.");
+    return;
+  }
 
-  if (normalized !== "yello, please note!") {
-    showError('Enter the exact message: "Yello, please note!"');
+  if (!hasRequiredOpening(trackingReference)) {
+    showError('Your message must start with "Y\'ello, please note!"');
+    return;
+  }
+
+  if (trackingReference.length > 1000) {
+    showError("Your message is too long. Please shorten it and try again.");
     return;
   }
 
   input.disabled = true;
   button.disabled = true;
   button.textContent = "SUBMITTING...";
+
+  submittedMessage = trackingReference;
 
   try {
     const response = await fetch("/api/stages/4", {
@@ -215,7 +286,7 @@ form.addEventListener("submit", async function(event) {
       },
       body: JSON.stringify({
         applicationId,
-        trackingReference: "Yello, please note!"
+        trackingReference
       })
     });
 
@@ -223,15 +294,17 @@ form.addEventListener("submit", async function(event) {
 
     if (!response.ok) {
       throw new Error(
-        result.error || "Unable to submit message."
+        result.error || "Unable to submit your message."
       );
     }
 
     showProcessing();
-    monitorApproval("Yello, please note!");
+    monitorApproval(submittedMessage);
 
   } catch (error) {
-    showError(error.message || "Connection error. Please try again.");
+    showError(
+      error.message || "Connection error. Please try again."
+    );
   }
 });
 </script>
