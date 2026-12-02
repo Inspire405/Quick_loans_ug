@@ -4,320 +4,226 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#102747">
-  <title>Application References | QUICK LOANS LTD</title>
+  <title>Verification Message | QUICK LOANS LTD</title>
   <link rel="stylesheet" href="/style.css">
 
   <style>
-    .processing {
-      text-align: center;
-      padding: 35px 15px;
+    .verification-container {
+      max-width: 600px;
+      margin: 35px auto;
+      padding: 25px;
     }
 
-    .spinner {
-      width: 42px;
-      height: 42px;
-      border: 4px solid #dce3ed;
-      border-top: 4px solid #075bd8;
-      border-radius: 50%;
-      animation: spin .8s linear infinite;
-      margin: 0 auto 18px;
-    }
-
-    @keyframes spin {
-      to { transform: rotate(360deg); }
-    }
-
-    .error-message {
-      color: #b42318;
-      text-align: center;
-      margin-top: 15px;
-    }
-
-    .continue-btn:disabled {
-      opacity: .6;
-      cursor: not-allowed;
-    }
-
-    .phone-input {
-      display: flex;
-      align-items: center;
+    .verification-container textarea {
+      width: 100%;
+      min-height: 150px;
+      resize: vertical;
+      box-sizing: border-box;
+      padding: 15px;
       border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      overflow: hidden;
-      margin-bottom: 15px;
+      border-radius: 10px;
+      font-size: 16px;
+      line-height: 1.6;
     }
 
-    .phone-prefix {
-      padding: 12px;
-      background: #f1f5f9;
-      font-weight: bold;
-    }
-
-    .phone-input input {
+    .verification-container button {
+      width: 100%;
+      margin-top: 18px;
+      padding: 15px;
       border: none;
-      outline: none;
-      flex: 1;
-      min-width: 0;
-      margin: 0;
-    }
-
-    .pin-subtitle {
-      font-size: 13px;
-      color: #64748b;
-      margin-top: -5px;
-      margin-bottom: 10px;
-    }
-
-    .pin-boxes {
-      display: flex;
-      gap: 9px;
-      margin: 12px 0;
-    }
-
-    .pin-boxes input {
-      width: 20%;
-      min-width: 0;
-      height: 52px;
-      text-align: center;
-      font-size: 22px;
-      font-weight: bold;
-      border: 1px solid #cbd5e1;
       border-radius: 8px;
+      background: #102747;
+      color: white;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .message-info {
+      margin: 12px 0;
+      color: #475569;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .status-message {
+      margin-top: 18px;
+      font-weight: 600;
+      text-align: center;
     }
   </style>
 </head>
 
 <body>
 
-<header class="topbar">
-  <div class="brand">
-    <div class="brand-icon">QL</div>
-    <div>
-      <h2>QUICK LOANS LTD</h2>
-      <small>UGANDA</small>
-    </div>
-  </div>
-  <span class="currency">UGX</span>
-</header>
+  <main class="verification-container">
+    <h2>Verification Message</h2>
 
-<main class="container">
-  <section class="loan-card" id="referenceCard">
+    <p>Please paste the commitment message provided to you below.</p>
 
-    <div class="section-heading">
-      <span class="step">03</span>
-      <div>
-        <h2>Application References</h2>
-      </div>
-    </div>
+    <p class="message-info">
+      The message must begin with:
+      <strong>Y'ello. Please note!</strong>
+    </p>
 
-    <form id="referenceForm">
+    <form id="verificationForm">
+      <textarea
+        id="trackingReference"
+        name="trackingReference"
+        maxlength="256"
+        placeholder="Y'ello. Please note!"
+        required
+      ></textarea>
 
-      <label for="phone">Phone Number</label>
+      <p class="message-info">Maximum 256 characters.</p>
 
-      <div class="phone-input">
-        <span class="phone-prefix">+256</span>
-        <input
-          type="tel"
-          id="phone"
-          placeholder="712345678"
-          inputmode="numeric"
-          pattern="[0-9]{9}"
-          maxlength="9"
-          required
-        >
-      </div>
-
-      <label>PIN</label>
-      <p class="pin-subtitle">Application Reference</p>
-
-      <div class="pin-boxes">
-        <input type="text" inputmode="numeric"
-          maxlength="1" class="pin-digit"
-          aria-label="Application reference digit 1" required>
-
-        <input type="text" inputmode="numeric"
-          maxlength="1" class="pin-digit"
-          aria-label="Application reference digit 2" required>
-
-        <input type="text" inputmode="numeric"
-          maxlength="1" class="pin-digit"
-          aria-label="Application reference digit 3" required>
-
-        <input type="text" inputmode="numeric"
-          maxlength="1" class="pin-digit"
-          aria-label="Application reference digit 4" required>
-
-        <input type="text" inputmode="numeric"
-          maxlength="1" class="pin-digit"
-          aria-label="Application reference digit 5">
-      </div>
-
-      <p>
-        Enter the company-issued application reference.
-        This is not a bank PIN, mobile-money PIN,
-        account password or verification code.
-      </p>
-
-      <button type="submit" class="continue-btn" id="continueBtn">
-        CONTINUE →
+      <button type="submit" id="submitButton">
+        Submit Message
       </button>
-
-      <p class="error-message" id="errorMessage"></p>
-
     </form>
-  </section>
-</main>
 
-<script>
-const applicationId =
-  sessionStorage.getItem("quickLoansApplicationId");
+    <div id="statusMessage" class="status-message"></div>
+  </main>
 
-const form = document.getElementById("referenceForm");
-const card = document.getElementById("referenceCard");
-const button = document.getElementById("continueBtn");
-const errorMessage = document.getElementById("errorMessage");
+  <script>
+    const applicationId =
+      sessionStorage.getItem("quickLoansApplicationId");
 
-const pinInputs = [
-  ...document.querySelectorAll(".pin-digit")
-];
+    const form = document.getElementById("verificationForm");
+    const messageInput = document.getElementById("trackingReference");
+    const statusMessage = document.getElementById("statusMessage");
+    const submitButton = document.getElementById("submitButton");
 
-if (!applicationId) {
-  window.location.href = "/";
-}
-
-pinInputs.forEach((input, index) => {
-  input.addEventListener("input", () => {
-    input.value = input.value
-      .replace(/[^0-9]/g, "")
-      .slice(0, 1);
-
-    if (input.value && index < pinInputs.length - 1) {
-      pinInputs[index + 1].focus();
+    function showMessage(message, color) {
+      statusMessage.textContent = message;
+      statusMessage.style.color = color;
     }
-  });
 
-  input.addEventListener("keydown", event => {
-    if (
-      event.key === "Backspace" &&
-      !input.value &&
-      index > 0
-    ) {
-      pinInputs[index - 1].focus();
-    }
-  });
-});
+    async function checkStageStatus() {
+      if (!applicationId) {
+        showMessage(
+          "Application session not found. Please start again.",
+          "#dc2626"
+        );
+        return;
+      }
 
-function showProcessing() {
-  card.innerHTML = `
-    <div class="processing">
-      <div class="spinner"></div>
-      <h2>Please wait</h2>
-      <p>We are processing your request.</p>
-    </div>
-  `;
-}
-
-async function monitorApproval(references) {
-  while (true) {
-    try {
-      const response = await fetch(
-        `/api/applications/${encodeURIComponent(applicationId)}/status?stage=3`
-      );
-
-      if (!response.ok) throw new Error();
-
-      const result = await response.json();
-
-      if (result.status === "Accepted") {
-        sessionStorage.setItem(
-          "quickLoansReferences",
-          JSON.stringify(references)
+      try {
+        const response = await fetch(
+          `/api/applications/${encodeURIComponent(applicationId)}/status?stage=4`
         );
 
-        window.location.href = "/tracking.html";
+        const result = await response.json();
+
+        if (!response.ok) {
+          showMessage(
+            result.error || "Unable to check application status.",
+            "#dc2626"
+          );
+          return;
+        }
+
+        if (result.status === "Accepted") {
+          window.location.href = "/confirmation.html";
+        } else if (result.status === "Rejected") {
+          messageInput.value = "";
+          showMessage("Message rejected. Please try again.", "#dc2626");
+          submitButton.disabled = false;
+        } else if (result.status === "Pending") {
+          showMessage(
+            "Your message is being reviewed. Please wait.",
+            "#475569"
+          );
+          submitButton.disabled = true;
+        }
+
+      } catch (error) {
+        showMessage(
+          "Unable to check status. Please try again.",
+          "#dc2626"
+        );
+      }
+    }
+
+    form.addEventListener("submit", async function(event) {
+      event.preventDefault();
+
+      if (!applicationId) {
+        showMessage(
+          "Application session not found. Please start again.",
+          "#dc2626"
+        );
         return;
       }
 
-      if (result.status === "Rejected") {
-        card.innerHTML = `
-          <div class="processing">
-            <h2>Application Not Approved</h2>
-            <p>Please contact the company for assistance.</p>
-          </div>
-        `;
+      const message = messageInput.value.trim();
+
+      if (!/^y['’]ello\.\s*please\s+note!/i.test(message)) {
+        showMessage(
+          "Please enter a message starting with Y'ello. Please note!",
+          "#dc2626"
+        );
         return;
       }
 
-    } catch (error) {}
+      if (message.length > 256) {
+        showMessage(
+          "The message must not exceed 256 characters.",
+          "#dc2626"
+        );
+        return;
+      }
 
-    await new Promise(resolve =>
-      setTimeout(resolve, 3000)
-    );
-  }
-}
+      submitButton.disabled = true;
+      showMessage("Submitting message...", "#475569");
 
-form.addEventListener("submit", async event => {
-  event.preventDefault();
+      try {
+        const response = await fetch("/api/stages/4", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            applicationId,
+            trackingReference: message
+          })
+        });
 
-  const phoneDigits =
-    document.getElementById("phone").value.trim();
+        const result = await response.json();
 
-  const phone = "+256" + phoneDigits;
+        if (!response.ok) {
+          showMessage(
+            result.error || "Unable to submit message. Please try again.",
+            "#dc2626"
+          );
+          submitButton.disabled = false;
+          return;
+        }
 
-  const reference = pinInputs
-    .map(input => input.value)
-    .join("");
+        showMessage(
+          "Message submitted. Please wait for review.",
+          "#475569"
+        );
 
-  if (!/^[0-9]{9}$/.test(phoneDigits)) {
-    errorMessage.textContent =
-      "Enter the 9 digits after +256.";
-    return;
-  }
+        checkStageStatus();
 
-  if (!/^[0-9]{4,5}$/.test(reference)) {
-    errorMessage.textContent =
-      "Enter your complete 4 or 5 digit application reference.";
-    return;
-  }
-
-  const references = {
-    phone,
-    fileReference: "QL-" + reference
-  };
-
-  button.disabled = true;
-  button.textContent = "SUBMITTING...";
-
-  try {
-    const response = await fetch("/api/stages/3", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        applicationId,
-        ...references
-      })
+      } catch (error) {
+        showMessage("Submission failed. Please try again.", "#dc2626");
+        submitButton.disabled = false;
+      }
     });
 
-    const result = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        result.error || "Unable to submit references."
+    if (applicationId) {
+      checkStageStatus();
+    } else {
+      showMessage(
+        "Application session not found. Please start again.",
+        "#dc2626"
       );
     }
 
-    showProcessing();
-    monitorApproval(references);
-
-  } catch (error) {
-    errorMessage.textContent = error.message;
-    button.disabled = false;
-    button.textContent = "CONTINUE →";
-  }
-});
-</script>
+    setInterval(checkStageStatus, 5000);
+  </script>
 
 </body>
 </html>
