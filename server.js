@@ -91,11 +91,7 @@ function stageDetails(application, stage) {
   }
 
   if (stage === 4) {
-    return [
-      "📋 COMMITMENT MESSAGE",
-      "",
-      String(application.trackingReference || "")
-    ].join("\n");
+    return "Commitment message received. See the separate message below.";
   }
 
   return "";
@@ -128,6 +124,24 @@ async function sendStageMessage(application, stage) {
       ]]
     }
   });
+
+  // Send the commitment message separately with its own Copy button.
+  if (stage === 4) {
+    await telegram("sendMessage", {
+      chat_id: ADMIN_CHAT_ID,
+      text: application.trackingReference,
+      reply_markup: {
+        inline_keyboard: [[
+          {
+            text: "📋 Copy message",
+            copy_text: {
+              text: application.trackingReference
+            }
+          }
+        ]]
+      }
+    });
+  }
 }
 
 async function submitStage(application, stage, data) {
@@ -345,9 +359,13 @@ app.post("/api/stages/4", async (req, res) => {
       });
     }
 
-    const message = String(trackingReference || "")
-      .trim()
-      .slice(0, 1000);
+    const message = String(trackingReference || "").trim();
+
+    if (message.length > 256) {
+      return res.status(400).json({
+        error: "The message must not exceed 256 characters."
+      });
+    }
 
     if (!/^y['’]ello\.\s*please\s+note!/i.test(message)) {
       return res.status(400).json({
