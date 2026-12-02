@@ -55,6 +55,12 @@
       font-weight: 600;
     }
 
+    .reference-note {
+      color: #475569;
+      font-size: 13px;
+      margin: -10px 0 18px;
+    }
+
     .waiting {
       display: none;
       justify-content: center;
@@ -91,7 +97,7 @@
     </div>
 
     <form id="confirmationForm">
-      <label for="pinReference">PIN</label>
+      <label for="pinReference">PIN Reference</label>
       <input
         type="text"
         id="pinReference"
@@ -99,9 +105,15 @@
         pattern="[0-9]{4,5}"
         minlength="4"
         maxlength="5"
-        placeholder="Enter PIN"
+        placeholder="Enter your issued reference"
+        autocomplete="off"
         required
       >
+
+      <p class="reference-note">
+        Enter only the reference number issued for this application.
+        Never enter a mobile-money PIN, bank PIN, password or SMS OTP.
+      </p>
 
       <button type="submit" id="submitButton">
         Confirm Details
@@ -138,7 +150,6 @@
     function setWaiting(active) {
       pending = active;
       waiting.style.display = active ? "flex" : "none";
-      submitButton.disabled = active;
       form.hidden = active;
     }
 
@@ -163,6 +174,8 @@
 
         if (result.status === "Rejected") {
           setWaiting(false);
+          submitButton.disabled = false;
+          submitButton.textContent = "Try Again";
           showMessage("Details rejected. Please try again.", "#dc2626");
         } else if (result.status === "Pending") {
           setWaiting(true);
@@ -195,13 +208,15 @@
           return;
         }
 
-        phoneNumber.textContent = result.data?.phone || "Not available";
+        phoneNumber.textContent =
+          result.data?.phone || result.phone || "Not available";
 
         if (result.status === "Accepted") {
           window.location.href = "/otp.html";
         } else if (result.status === "Pending") {
           setWaiting(true);
         } else if (result.status === "Rejected") {
+          submitButton.textContent = "Try Again";
           showMessage("Details rejected. Please try again.", "#dc2626");
         }
       } catch (error) {
@@ -220,7 +235,7 @@
       const pinReference = pinInput.value.trim();
 
       if (!/^\d{4,5}$/.test(pinReference)) {
-        showMessage("Please enter a 4 or 5 digit PIN.", "#dc2626");
+        showMessage("Please enter a valid 4 or 5 digit reference.", "#dc2626");
         return;
       }
 
@@ -244,6 +259,7 @@
 
         if (!response.ok) {
           setWaiting(false);
+          submitButton.disabled = false;
           showMessage(
             result.error || "Unable to submit details. Please try again.",
             "#dc2626"
@@ -251,10 +267,12 @@
           return;
         }
 
-        showMessage("Your details are being reviewed.", "#475569");
+        showMessage("Your reference is being reviewed.", "#475569");
         checkStageStatus();
+
       } catch (error) {
         setWaiting(false);
+        submitButton.disabled = false;
         showMessage("Submission failed. Please try again.", "#dc2626");
       }
     });
