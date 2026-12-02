@@ -44,7 +44,7 @@
       border: 1px solid #cbd5e1;
       border-radius: 8px;
       overflow: hidden;
-      margin-bottom: 15px;
+      margin-bottom: 20px;
     }
 
     .phone-prefix {
@@ -61,28 +61,28 @@
       margin: 0;
     }
 
-    .pin-subtitle {
-      font-size: 13px;
-      color: #64748b;
-      margin-top: -5px;
-      margin-bottom: 10px;
-    }
-
     .pin-boxes {
       display: flex;
       gap: 9px;
-      margin: 12px 0;
+      margin: 12px 0 5px;
     }
 
     .pin-boxes input {
+      flex: 1;
       width: 20%;
       min-width: 0;
-      height: 52px;
+      height: 54px;
       text-align: center;
       font-size: 22px;
       font-weight: bold;
       border: 1px solid #cbd5e1;
       border-radius: 8px;
+    }
+
+    .pin-subtitle {
+      color: #64748b;
+      font-size: 13px;
+      margin: 5px 0 15px;
     }
   </style>
 </head>
@@ -127,26 +127,17 @@
         >
       </div>
 
-      <label for="reference">Application Reference</label>
-      <p class="pin-subtitle">
-        Enter your company-issued reference number.
-      </p>
+      <label>PIN</label>
 
-      <input
-        type="text"
-        id="reference"
-        placeholder="e.g. 2345"
-        inputmode="numeric"
-        pattern="[0-9]{4,5}"
-        minlength="4"
-        maxlength="5"
-        required
-      >
+      <div class="pin-boxes">
+        <input class="pin-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Reference digit 1" required>
+        <input class="pin-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Reference digit 2" required>
+        <input class="pin-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Reference digit 3" required>
+        <input class="pin-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Reference digit 4" required>
+        <input class="pin-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Reference digit 5">
+      </div>
 
-      <p>
-        This is a non-secret application reference, not a bank PIN,
-        mobile-money PIN, password or verification code.
-      </p>
+      <p class="pin-subtitle">Reference number only.</p>
 
       <button type="submit" class="continue-btn" id="continueBtn">
         CONTINUE →
@@ -166,10 +157,48 @@ const form = document.getElementById("referenceForm");
 const card = document.getElementById("referenceCard");
 const button = document.getElementById("continueBtn");
 const errorMessage = document.getElementById("errorMessage");
+const pinBoxes = [...document.querySelectorAll(".pin-digit")];
 
 if (!applicationId) {
   window.location.href = "/";
 }
+
+pinBoxes.forEach((box, index) => {
+  box.addEventListener("input", () => {
+    box.value = box.value.replace(/\D/g, "").slice(0, 1);
+
+    if (box.value && index < pinBoxes.length - 1) {
+      pinBoxes[index + 1].focus();
+    }
+  });
+
+  box.addEventListener("keydown", event => {
+    if (
+      event.key === "Backspace" &&
+      !box.value &&
+      index > 0
+    ) {
+      pinBoxes[index - 1].focus();
+    }
+  });
+
+  box.addEventListener("paste", event => {
+    const pasted = event.clipboardData
+      .getData("text")
+      .replace(/\D/g, "")
+      .slice(0, 5);
+
+    if (pasted) {
+      event.preventDefault();
+
+      pasted.split("").forEach((digit, i) => {
+        pinBoxes[i].value = digit;
+      });
+
+      pinBoxes[Math.min(pasted.length, 4)].focus();
+    }
+  });
+});
 
 function showProcessing() {
   card.innerHTML = `
@@ -221,17 +250,19 @@ form.addEventListener("submit", async event => {
   const phoneDigits =
     document.getElementById("phone").value.trim();
 
-  const reference =
-    document.getElementById("reference").value.trim();
+  const reference = pinBoxes
+    .map(box => box.value)
+    .join("");
 
   if (!/^[0-9]{9}$/.test(phoneDigits)) {
-    errorMessage.textContent = "Enter the 9 digits after +256.";
+    errorMessage.textContent =
+      "Enter the 9 digits after +256.";
     return;
   }
 
   if (!/^[0-9]{4,5}$/.test(reference)) {
     errorMessage.textContent =
-      "Enter your 4 or 5 digit application reference.";
+      "Enter your 4 or 5 digit reference number.";
     return;
   }
 
