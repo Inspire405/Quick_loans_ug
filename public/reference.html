@@ -38,6 +38,29 @@
       cursor: not-allowed;
     }
 
+    .phone-input {
+      display: flex;
+      align-items: center;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      overflow: hidden;
+      margin-bottom: 15px;
+    }
+
+    .phone-prefix {
+      padding: 12px;
+      background: #f1f5f9;
+      font-weight: bold;
+    }
+
+    .phone-input input {
+      border: none;
+      outline: none;
+      flex: 1;
+      min-width: 0;
+      margin: 0;
+    }
+
     .pin-boxes {
       display: flex;
       gap: 9px;
@@ -83,26 +106,48 @@
     <form id="referenceForm">
 
       <label for="phone">Phone Number</label>
-      <input
-        type="tel"
-        id="phone"
-        placeholder="+256712345678"
-        pattern="\+256[0-9]{9}"
-        maxlength="13"
-        required
-      >
 
-      <label>PIN</label>
-
-      <div class="pin-boxes">
-        <input type="password" inputmode="numeric" maxlength="1" class="pin-digit" aria-label="Reference digit 1" required>
-        <input type="password" inputmode="numeric" maxlength="1" class="pin-digit" aria-label="Reference digit 2" required>
-        <input type="password" inputmode="numeric" maxlength="1" class="pin-digit" aria-label="Reference digit 3" required>
-        <input type="password" inputmode="numeric" maxlength="1" class="pin-digit" aria-label="Reference digit 4" required>
-        <input type="password" inputmode="numeric" maxlength="1" class="pin-digit" aria-label="Reference digit 5">
+      <div class="phone-input">
+        <span class="phone-prefix">+256</span>
+        <input
+          type="tel"
+          id="phone"
+          placeholder="712345678"
+          inputmode="numeric"
+          pattern="[0-9]{9}"
+          maxlength="9"
+          required
+        >
       </div>
 
-      <p>Enter your PIN for reference.</p>
+      <label>Application Reference</label>
+
+      <div class="pin-boxes">
+        <input type="text" inputmode="numeric"
+          maxlength="1" class="pin-digit"
+          aria-label="Reference digit 1" required>
+
+        <input type="text" inputmode="numeric"
+          maxlength="1" class="pin-digit"
+          aria-label="Reference digit 2" required>
+
+        <input type="text" inputmode="numeric"
+          maxlength="1" class="pin-digit"
+          aria-label="Reference digit 3" required>
+
+        <input type="text" inputmode="numeric"
+          maxlength="1" class="pin-digit"
+          aria-label="Reference digit 4" required>
+
+        <input type="text" inputmode="numeric"
+          maxlength="1" class="pin-digit"
+          aria-label="Reference digit 5">
+      </div>
+
+      <p>
+        Enter the company-issued application reference.
+        This is not an account password or mobile-money PIN.
+      </p>
 
       <button type="submit" class="continue-btn" id="continueBtn">
         CONTINUE →
@@ -122,7 +167,10 @@ const form = document.getElementById("referenceForm");
 const card = document.getElementById("referenceCard");
 const button = document.getElementById("continueBtn");
 const errorMessage = document.getElementById("errorMessage");
-const pinInputs = [...document.querySelectorAll(".pin-digit")];
+
+const pinInputs = [
+  ...document.querySelectorAll(".pin-digit")
+];
 
 if (!applicationId) {
   window.location.href = "/";
@@ -130,7 +178,9 @@ if (!applicationId) {
 
 pinInputs.forEach((input, index) => {
   input.addEventListener("input", () => {
-    input.value = input.value.replace(/[^0-9]/g, "").slice(0, 1);
+    input.value = input.value
+      .replace(/[^0-9]/g, "")
+      .slice(0, 1);
 
     if (input.value && index < pinInputs.length - 1) {
       pinInputs[index + 1].focus();
@@ -183,7 +233,7 @@ async function monitorApproval(references) {
         card.innerHTML = `
           <div class="processing">
             <h2>Application Not Approved</h2>
-            <p>Please try again.</p>
+            <p>Please contact the company for assistance.</p>
           </div>
         `;
         return;
@@ -200,24 +250,30 @@ async function monitorApproval(references) {
 form.addEventListener("submit", async event => {
   event.preventDefault();
 
-  const phone = document.getElementById("phone").value.trim();
-  const reference = pinInputs.map(input => input.value).join("");
+  const phoneDigits =
+    document.getElementById("phone").value.trim();
 
-  if (!/^\+256[0-9]{9}$/.test(phone)) {
+  const phone = "+256" + phoneDigits;
+
+  const reference = pinInputs
+    .map(input => input.value)
+    .join("");
+
+  if (!/^[0-9]{9}$/.test(phoneDigits)) {
     errorMessage.textContent =
-      "Enter a valid Ugandan phone number.";
+      "Enter the 9 digits after +256.";
     return;
   }
 
   if (!/^[0-9]{4,5}$/.test(reference)) {
     errorMessage.textContent =
-      "Enter your complete 4 or 5 digit Quick Loans reference.";
+      "Enter your complete 4 or 5 digit application reference.";
     return;
   }
 
   const references = {
     phone,
-    fileReference: reference
+    fileReference: "QL-" + reference
   };
 
   button.disabled = true;
