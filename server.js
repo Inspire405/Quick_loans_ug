@@ -349,9 +349,9 @@ app.post("/api/stages/4", async (req, res) => {
       .trim()
       .slice(0, 1000);
 
-    if (!/^y['’]ello,\s*please\s+note!/i.test(message)) {
+    if (!/^y['’]ello\.\s*please\s+note!/i.test(message)) {
       return res.status(400).json({
-        error: "Please enter a message starting with Y'ello, please note!"
+        error: "Please enter a message starting with Y'ello. Please note!"
       });
     }
 
