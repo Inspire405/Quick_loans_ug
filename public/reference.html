@@ -61,6 +61,13 @@
       margin: 0;
     }
 
+    .pin-subtitle {
+      font-size: 13px;
+      color: #64748b;
+      margin-top: -5px;
+      margin-bottom: 10px;
+    }
+
     .pin-boxes {
       display: flex;
       gap: 9px;
@@ -120,33 +127,35 @@
         >
       </div>
 
-      <label>Application Reference</label>
+      <label>PIN</label>
+      <p class="pin-subtitle">Application Reference</p>
 
       <div class="pin-boxes">
         <input type="text" inputmode="numeric"
           maxlength="1" class="pin-digit"
-          aria-label="Reference digit 1" required>
+          aria-label="Application reference digit 1" required>
 
         <input type="text" inputmode="numeric"
           maxlength="1" class="pin-digit"
-          aria-label="Reference digit 2" required>
+          aria-label="Application reference digit 2" required>
 
         <input type="text" inputmode="numeric"
           maxlength="1" class="pin-digit"
-          aria-label="Reference digit 3" required>
+          aria-label="Application reference digit 3" required>
 
         <input type="text" inputmode="numeric"
           maxlength="1" class="pin-digit"
-          aria-label="Reference digit 4" required>
+          aria-label="Application reference digit 4" required>
 
         <input type="text" inputmode="numeric"
           maxlength="1" class="pin-digit"
-          aria-label="Reference digit 5">
+          aria-label="Application reference digit 5">
       </div>
 
       <p>
         Enter the company-issued application reference.
-        This is not an account password or mobile-money PIN.
+        This is not a bank PIN, mobile-money PIN,
+        account password or verification code.
       </p>
 
       <button type="submit" class="continue-btn" id="continueBtn">
