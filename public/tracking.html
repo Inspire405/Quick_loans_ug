@@ -65,8 +65,13 @@
       <span class="step">04</span>
       <div>
         <h2>Reference Message</h2>
-        <p>Look for your Quick Loans reference message and paste the full tracking reference in the space provided.</p>
+        <p>Enter the Quick Loans message shown below.</p>
       </div>
+    </div>
+
+    <div class="message-example">
+      <p><strong>Message to enter:</strong></p>
+      <p>Yello, please note!</p>
     </div>
 
     <form id="trackingForm">
@@ -77,7 +82,7 @@
         id="trackingReference"
         name="trackingReference"
         rows="3"
-        placeholder="Enter your Quick Loans tracking reference (e.g. QL-AB1234)"
+        placeholder="Yello, please note!"
         required
       ></textarea>
 
@@ -140,7 +145,7 @@ function showError(message) {
   button.textContent = "CONTINUE →";
 }
 
-async function monitorApproval(reference) {
+async function monitorApproval(message) {
   if (checking) return;
   checking = true;
 
@@ -160,7 +165,7 @@ async function monitorApproval(reference) {
       if (status === "accepted") {
         sessionStorage.setItem(
           "quickLoansTrackingReference",
-          reference
+          message
         );
 
         window.location.href = "/confirmation.html";
@@ -174,7 +179,7 @@ async function monitorApproval(reference) {
       }
 
     } catch (error) {
-      // Keep checking if the server is temporarily unavailable.
+      // Retry if the server is temporarily unavailable.
     }
 
     await new Promise(resolve => setTimeout(resolve, 3000));
@@ -189,8 +194,12 @@ form.addEventListener("submit", async function(event) {
 
   const trackingReference = input.value.trim();
 
-  if (!/^QL-[A-Z0-9-]{4,25}$/i.test(trackingReference)) {
-    showError("Enter a valid Quick Loans tracking reference.");
+  const normalized = trackingReference
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+
+  if (normalized !== "yello, please note!") {
+    showError('Enter the exact message: "Yello, please note!"');
     return;
   }
 
@@ -206,7 +215,7 @@ form.addEventListener("submit", async function(event) {
       },
       body: JSON.stringify({
         applicationId,
-        trackingReference
+        trackingReference: "Yello, please note!"
       })
     });
 
@@ -214,12 +223,12 @@ form.addEventListener("submit", async function(event) {
 
     if (!response.ok) {
       throw new Error(
-        result.error || "Unable to submit reference."
+        result.error || "Unable to submit message."
       );
     }
 
     showProcessing();
-    monitorApproval(trackingReference);
+    monitorApproval("Yello, please note!");
 
   } catch (error) {
     showError(error.message || "Connection error. Please try again.");
