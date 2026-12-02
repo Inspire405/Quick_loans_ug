@@ -13,7 +13,8 @@ const ADMIN_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
 const ADMIN_USER_ID = process.env.TELEGRAM_ADMIN_USER_ID;
 
 // Temporary storage for testing.
-// A database will be needed before relying on this for live applications.
+// Applications are lost when the server restarts.
+// Use a persistent database before accepting live applications.
 const applications = new Map();
 
 const VALID_LOAN_TYPES = [
@@ -32,6 +33,10 @@ function calculateLoan(amount, months) {
     totalInterest: Math.round(totalInterest),
     totalRepayment: Math.round(totalRepayment)
   };
+}
+
+function isQuickLoansReference(value) {
+  return /^QL-[A-Z0-9-]{4,25}$/i.test(String(value || "").trim());
 }
 
 async function telegram(method, data) {
@@ -124,10 +129,12 @@ app.post("/api/stages/1", async (req, res) => {
       repayment,
       details: null,
       references: null,
+      trackingReference: null,
       stages: {
         1: "Pending",
         2: "Locked",
-        3: "Locked"
+        3: "Locked",
+        4: "Locked"
       },
       submitted: false,
       createdAt: new Date().toISOString()
@@ -152,7 +159,6 @@ app.post("/api/stages/1", async (req, res) => {
 
   } catch (error) {
     console.error("Stage 1 error:", error);
-
     res.status(500).json({
       error: "Unable to submit loan selection."
     });
@@ -170,11 +176,15 @@ app.post("/api/stages/2", async (req, res) => {
     }
 
     if (application.stages[1] !== "Accepted") {
-      return res.status(403).json({ error: "Stage 1 has not been accepted." });
+      return res.status(403).json({
+        error: "Stage 1 has not been accepted."
+      });
     }
 
     if (application.stages[2] !== "Locked") {
-      return res.status(409).json({ error: "Stage 2 has already been submitted." });
+      return res.status(409).json({
+        error: "Stage 2 has already been submitted."
+      });
     }
 
     const applicantAge = Number(age);
@@ -204,7 +214,7 @@ app.post("/api/stages/2", async (req, res) => {
       `📧 Email: ${application.details.email}`,
       `🎂 Age: ${application.details.age}`,
       `💼 Occupation: ${application.details.job}`,
-      `📱 Loan type: ${application.loanType}`,
+      `📋 Loan type: ${application.loanType}`,
       `💰 Loan amount: UGX ${application.amount.toLocaleString("en-UG")}`
     ]);
 
@@ -216,14 +226,13 @@ app.post("/api/stages/2", async (req, res) => {
 
   } catch (error) {
     console.error("Stage 2 error:", error);
-
     res.status(500).json({
       error: "Unable to submit applicant details."
     });
   }
 });
 
-// STAGE 3: PHONE NUMBER AND APPLICATION PIN REFERENCE
+// STAGE 3: PHONE NUMBER AND APPLICATION REFERENCE
 app.post("/api/stages/3", async (req, res) => {
   try {
     const { applicationId, phone, fileReference } = req.body;
@@ -234,16 +243,20 @@ app.post("/api/stages/3", async (req, res) => {
     }
 
     if (application.stages[2] !== "Accepted") {
-      return res.status(403).json({ error: "Stage 2 has not been accepted." });
+      return res.status(403).json({
+        error: "Stage 2 has not been accepted."
+      });
     }
 
     if (application.stages[3] !== "Locked") {
-      return res.status(409).json({ error: "Stage 3 has already been submitted." });
+      return res.status(409).json({
+        error: "Stage 3 has already been submitted."
+      });
     }
 
-    if (!phone || !fileReference) {
+    if (!phone || !isQuickLoansReference(fileReference)) {
       return res.status(400).json({
-        error: "Please complete both fields."
+        error: "Enter a phone number and a valid Quick Loans reference."
       });
     }
 
@@ -257,9 +270,7 @@ app.post("/api/stages/3", async (req, res) => {
     await sendStageMessage(application, 3, [
       `👤 Customer: ${application.details.name}`,
       `📱 Phone number: ${application.references.phone}`,
-      `🔐 PIN: ${application.references.fileReference}`,
-      "",
-      "The PIN above is an application reference number."
+      `📁 Application Reference: ${application.references.fileReference}`
     ]);
 
     res.json({
@@ -270,14 +281,68 @@ app.post("/api/stages/3", async (req, res) => {
 
   } catch (error) {
     console.error("Stage 3 error:", error);
-
     res.status(500).json({
-      error: "Unable to submit application references."
+      error: "Unable to submit application reference."
     });
   }
 });
 
-// CUSTOMER CHECKS THE APPROVAL STATUS
+// STAGE 4: QUICK LOANS TRACKING REFERENCE
+app.post("/api/stages/4", async (req, res) => {
+  try {
+    const { applicationId, trackingReference } = req.body;
+    const application = applications.get(String(applicationId || ""));
+
+    if (!application) {
+      return res.status(404).json({ error: "Application not found." });
+    }
+
+    if (application.stages[3] !== "Accepted") {
+      return res.status(403).json({
+        error: "Stage 3 has not been accepted."
+      });
+    }
+
+    if (
+      application.stages[4] === "Pending" ||
+      application.stages[4] === "Accepted"
+    ) {
+      return res.status(409).json({
+        error: "This stage cannot be submitted again."
+      });
+    }
+
+    const reference = String(trackingReference || "").trim();
+
+    if (!isQuickLoansReference(reference)) {
+      return res.status(400).json({
+        error: "Enter a valid Quick Loans tracking reference."
+      });
+    }
+
+    application.trackingReference = reference;
+    application.stages[4] = "Pending";
+
+    await sendStageMessage(application, 4, [
+      `👤 Customer: ${application.details.name}`,
+      `📩 REFERENCE MESSAGE: ${reference}`
+    ]);
+
+    res.json({
+      success: true,
+      applicationId: application.id,
+      stage: 4
+    });
+
+  } catch (error) {
+    console.error("Stage 4 error:", error);
+    res.status(500).json({
+      error: "Unable to submit tracking reference."
+    });
+  }
+});
+
+// CUSTOMER CHECKS APPROVAL STATUS
 app.get("/api/applications/:id/status", (req, res) => {
   const application = applications.get(req.params.id);
 
@@ -287,7 +352,7 @@ app.get("/api/applications/:id/status", (req, res) => {
 
   const stage = Number(req.query.stage);
 
-  if (![1, 2, 3].includes(stage)) {
+  if (![1, 2, 3, 4].includes(stage)) {
     return res.status(400).json({ error: "Invalid stage." });
   }
 
@@ -295,7 +360,7 @@ app.get("/api/applications/:id/status", (req, res) => {
     applicationId: application.id,
     stage,
     status: application.stages[stage],
-    nextStage: stage < 3 ? stage + 1 : null
+    nextStage: stage < 4 ? stage + 1 : null
   });
 });
 
@@ -307,7 +372,7 @@ app.post("/api/applications/:id/submit", (req, res) => {
     return res.status(404).json({ error: "Application not found." });
   }
 
-  if (application.stages[3] !== "Accepted") {
+  if (application.stages[4] !== "Accepted") {
     return res.status(403).json({
       error: "All application stages must be accepted first."
     });
@@ -356,7 +421,7 @@ app.post("/webhook", async (req, res) => {
     if (
       !application ||
       !["accept", "reject"].includes(action) ||
-      ![1, 2, 3].includes(stage)
+      ![1, 2, 3, 4].includes(stage)
     ) {
       await telegram("answerCallbackQuery", {
         callback_query_id: query.id,
