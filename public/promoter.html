@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#102747">
+  <title>Promoter Registration | QUICK LOANS LTD</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 25px 15px;
+      min-height: 100vh;
+      background: #f2f5fa;
+      font-family: Arial, sans-serif;
+      color: #17243a;
+    }
+
+    .container {
+      max-width: 540px;
+      margin: 30px auto;
+      background: #fff;
+      padding: 28px;
+      border-radius: 14px;
+      box-shadow: 0 5px 25px rgba(0,0,0,.08);
+    }
+
+    h1 {
+      color: #102747;
+      font-size: 25px;
+      margin: 0 0 8px;
+    }
+
+    .subtitle {
+      color: #68758a;
+      line-height: 1.5;
+      margin-bottom: 25px;
+    }
+
+    label {
+      display: block;
+      font-weight: bold;
+      margin-bottom: 9px;
+    }
+
+    input {
+      width: 100%;
+      padding: 14px;
+      border: 1px solid #ccd5e2;
+      border-radius: 8px;
+      font-size: 15px;
+      margin-bottom: 15px;
+    }
+
+    button {
+      width: 100%;
+      border: 0;
+      padding: 14px;
+      border-radius: 8px;
+      background: #102747;
+      color: white;
+      font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: .6;
+      cursor: wait;
+    }
+
+    .result {
+      display: none;
+      margin-top: 25px;
+      padding: 18px;
+      background: #f4f7fb;
+      border-radius: 10px;
+    }
+
+    .result h2 {
+      font-size: 18px;
+      color: #102747;
+    }
+
+    .status {
+      padding: 12px;
+      background: #fff2d8;
+      border-radius: 7px;
+      margin: 15px 0;
+      line-height: 1.5;
+    }
+
+    .status.connected {
+      background: #e2f7e9;
+      color: #176b35;
+    }
+
+    .link-box {
+      overflow-wrap: anywhere;
+      background: white;
+      border: 1px solid #d8e0ea;
+      padding: 12px;
+      border-radius: 7px;
+      margin: 9px 0;
+      font-size: 14px;
+    }
+
+    .copy-button {
+      margin: 5px 0 16px;
+      background: #176b9c;
+    }
+
+    .small {
+      color: #69778b;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .error {
+      color: #b42318;
+      margin-top: 12px;
+      line-height: 1.5;
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+    <h1>QUICK LOANS LTD</h1>
+    <p class="subtitle">
+      Promoter registration and Telegram bot connection.
+      Each promoter connects their own Telegram bot.
+    </p>
+
+    <form id="promoterForm">
+      <label for="botToken">Your Telegram Bot Token</label>
+
+      <input
+        type="password"
+        id="botToken"
+        placeholder="Enter your Telegram bot token"
+        autocomplete="off"
+        required
+      >
+
+      <p class="small">
+        Enter the token for a Telegram bot that you own.
+        Your token is sent securely to the server and stored encrypted.
+        It will not be displayed after registration.
+      </p>
+
+      <button type="submit" id="registerButton">
+        Register My Telegram Bot
+      </button>
+
+      <p id="errorMessage" class="error"></p>
+    </form>
+
+    <section id="result" class="result">
+      <h2>Your promoter registration</h2>
+
+      <div id="connectionStatus" class="status">
+        Waiting for Telegram connection.
+      </div>
+
+      <p><strong>Step 1: Connect your Telegram bot</strong></p>
+      <p class="small">
+        Open the link below using Telegram and press Start.
+      </p>
+
+      <div id="botLink" class="link-box"></div>
+      <button type="button" class="copy-button" id="copyBot">
+        Copy Telegram Connection Link
+      </button>
+
+      <p><strong>Step 2: Your personal referral link</strong></p>
+      <div id="referralLink" class="link-box"></div>
+      <button type="button" class="copy-button" id="copyReferral">
+        Copy My Referral Link
+      </button>
+
+      <p class="small">
+        Share your referral link with customers only after your Telegram
+        bot has connected successfully. Applications submitted through
+        your link will be routed to your connected bot.
+      </p>
+    </section>
+  </main>
+
+  <script>
+    const form = document.getElementById("promoterForm");
+    const button = document.getElementById("registerButton");
+    const errorMessage = document.getElementById("errorMessage");
+    const resultBox = document.getElementById("result");
+
+    let promoterId = null;
+    let botStartUrl = "";
+    let referralUrl = "";
+    let statusTimer = null;
+
+    function showError(message) {
+      errorMessage.textContent = message;
+    }
+
+    async function copyText(value, buttonElement) {
+      try {
+        await navigator.clipboard.writeText(value);
+        const original = buttonElement.textContent;
+        buttonElement.textContent = "Copied!";
+        setTimeout(() => {
+          buttonElement.textContent = original;
+        }, 1800);
+      } catch {
+        alert("Copy was not available. Please select and copy the link manually.");
+      }
+    }
+
+    document.getElementById("copyBot").addEventListener("click", function () {
+      copyText(botStartUrl, this);
+    });
+
+    document.getElementById("copyReferral").addEventListener("click", function () {
+      copyText(referralUrl, this);
+    });
+
+    async function checkConnection() {
+      if (!promoterId) return;
+
+      try {
+        const response = await fetch(
+          `/api/promoters/${encodeURIComponent(promoterId)}/status`
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) return;
+
+        const status = document.getElementById("connectionStatus");
+
+        if (data.connected) {
+          status.textContent =
+            "Connected successfully. Your Telegram bot is ready to receive applications.";
+
+          status.classList.add("connected");
+
+          if (statusTimer) {
+            clearInterval(statusTimer);
+            statusTimer = null;
+          }
+        } else {
+          status.textContent =
+            "Waiting for connection. Open your Telegram link and press Start.";
+        }
+      } catch {
+        // The next status check will retry.
+      }
+    }
+
+    form.addEventListener("submit", async function (event) {
+      event.preventDefault();
+
+      showError("");
+      button.disabled = true;
+      button.textContent = "Registering...";
+
+      const botToken = document.getElementById("botToken").value.trim();
+
+      try {
+        const response = await fetch("/api/promoters/register", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ botToken })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || "Registration failed.");
+        }
+
+        promoterId = data.promoterId;
+        botStartUrl = data.botStartUrl;
+        referralUrl = data.referralUrl;
+
+        document.getElementById("botLink").textContent = botStartUrl;
+        document.getElementById("referralLink").textContent = referralUrl;
+
+        document.getElementById("botToken").value = "";
+        document.getElementById("botToken").disabled = true;
+
+        form.querySelector("button").textContent = "Registration Complete";
+        resultBox.style.display = "block";
+
+        await checkConnection();
+
+        statusTimer = setInterval(checkConnection, 5000);
+      } catch (error) {
+        showError(error.message);
+        button.disabled = false;
+        button.textContent = "Register My Telegram Bot";
+      }
+    });
+  </script>
+</body>
+</html>
