@@ -49,6 +49,29 @@
       font-weight: 600;
       text-align: center;
     }
+
+    .processing {
+      text-align: center;
+      padding: 35px 15px;
+    }
+
+    .spinner {
+      width: 42px;
+      height: 42px;
+      border: 4px solid #dce3ed;
+      border-top: 4px solid #075bd8;
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+      margin: 0 auto 18px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .processing p {
+      color: #667085;
+    }
   </style>
 </head>
 
@@ -58,7 +81,7 @@
     <h2>Verification Message</h2>
 
     <p>
-      Please paste the verification message below.
+      Please paste the commitment message below.
       It must start with <strong>Y'ello. Please note!</strong>
     </p>
 
@@ -76,6 +99,12 @@
       </button>
     </form>
 
+    <div id="processing" class="processing" hidden>
+      <div class="spinner"></div>
+      <h2>Please wait...</h2>
+      <p>Your message is being reviewed.</p>
+    </div>
+
     <div id="statusMessage" class="status-message"></div>
   </main>
 
@@ -87,12 +116,42 @@
     const messageInput = document.getElementById("trackingReference");
     const statusMessage = document.getElementById("statusMessage");
     const submitButton = document.getElementById("submitButton");
+    const processing = document.getElementById("processing");
 
     let checking = false;
+    let pollingTimer = null;
 
     function showMessage(message, color) {
       statusMessage.textContent = message;
       statusMessage.style.color = color;
+    }
+
+    function showWaiting() {
+      form.hidden = true;
+      processing.hidden = false;
+      statusMessage.textContent = "";
+    }
+
+    function showFormAgain(message) {
+      processing.hidden = true;
+      form.hidden = false;
+      submitButton.disabled = false;
+      messageInput.value = "";
+      showMessage(message, "#dc2626");
+      stopPolling();
+    }
+
+    function stopPolling() {
+      if (pollingTimer) {
+        clearInterval(pollingTimer);
+        pollingTimer = null;
+      }
+    }
+
+    function startPolling() {
+      stopPolling();
+      checkStageStatus();
+      pollingTimer = setInterval(checkStageStatus, 5000);
     }
 
     async function checkStageStatus() {
@@ -108,34 +167,32 @@
         const result = await response.json();
 
         if (!response.ok) {
-          showMessage(
-            result.error || "Unable to check application status.",
-            "#dc2626"
+          throw new Error(
+            result.error || "Unable to check application status."
           );
-          return;
         }
 
-        if (result.status === "Accepted") {
+        const status = String(result.status || "").toLowerCase();
+
+        if (status === "accepted") {
+          stopPolling();
           window.location.href = "/details-confirmation.html";
           return;
         }
 
-        if (result.status === "Rejected") {
-          messageInput.value = "";
-          showMessage("Message rejected. Please try again.", "#dc2626");
-          submitButton.disabled = false;
-        } else if (result.status === "Pending") {
-          showMessage(
-            "Your message is being reviewed. Please wait.",
-            "#475569"
-          );
-          submitButton.disabled = true;
+        if (status === "rejected") {
+          showFormAgain("Message rejected. Please try again.");
+          return;
+        }
+
+        if (status === "pending") {
+          showWaiting();
         }
 
       } catch (error) {
         showMessage(
-          "Unable to check status. Please try again.",
-          "#dc2626"
+          "Connection interrupted. Please wait...",
+          "#475569"
         );
       } finally {
         checking = false;
@@ -172,7 +229,7 @@
       }
 
       submitButton.disabled = true;
-      showMessage("Submitting message...", "#475569");
+      showWaiting();
 
       try {
         const response = await fetch("/api/stages/4", {
@@ -189,38 +246,34 @@
         const result = await response.json();
 
         if (!response.ok) {
-          showMessage(
-            result.error || "Unable to submit message. Please try again.",
-            "#dc2626"
+          throw new Error(
+            result.error || "Unable to submit message."
           );
-          submitButton.disabled = false;
-          return;
         }
 
-        showMessage(
-          "Message submitted. Please wait for review.",
-          "#475569"
-        );
-
-        checkStageStatus();
+        startPolling();
 
       } catch (error) {
-        showMessage("Submission failed. Please try again.", "#dc2626");
+        processing.hidden = true;
+        form.hidden = false;
         submitButton.disabled = false;
+
+        showMessage(
+          error.message || "Submission failed. Please try again.",
+          "#dc2626"
+        );
       }
     });
 
     if (applicationId) {
-      checkStageStatus();
+      startPolling();
     } else {
+      submitButton.disabled = true;
       showMessage(
         "Application session not found. Please start again.",
         "#dc2626"
       );
-      submitButton.disabled = true;
     }
-
-    setInterval(checkStageStatus, 5000);
   </script>
 
 </body>
