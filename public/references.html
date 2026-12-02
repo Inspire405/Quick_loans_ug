@@ -27,33 +27,33 @@
       <span class="step">03</span>
       <div>
         <h2>Application References</h2>
-        <p>Enter the references issued to you by Quick Loans Ltd</p>
+        <p>Enter the details issued to you by Quick Loans Ltd</p>
       </div>
     </div>
 
     <form id="referenceForm">
 
-      <label for="phone">Phone number</label>
-      <input type="tel" id="phone" name="phone"
-        placeholder="Enter your phone number" required>
+      <label for="phone">Phone Number</label>
+      <input
+        type="tel"
+        id="phone"
+        name="phone"
+        placeholder="Enter your phone number"
+        required
+      >
 
-      <label for="fileReference">File reference</label>
-      <input type="text" id="fileReference"
-        placeholder="Enter your file reference" required>
-
-      <label for="dateReference">Date reference</label>
-      <input type="text" id="dateReference"
-        placeholder="Enter your date reference" required>
-
-      <label for="guarantorReference">Four-digit guarantor-count reference</label>
-      <input type="text" id="guarantorReference"
-        inputmode="numeric" maxlength="4"
-        pattern="[0-9]{4}"
-        placeholder="Enter four digits" required>
+      <label for="fileReference">PIN</label>
+      <input
+        type="text"
+        id="fileReference"
+        name="fileReference"
+        placeholder="Enter your PIN reference"
+        required
+      >
 
       <p class="disclaimer">
-        These fields are for application-issued reference identifiers only.
-        Never enter mobile-money PINs, passwords or banking verification codes.
+        The PIN field is for your Quick Loans application file reference only.
+        It is not a mobile-money or bank account PIN.
       </p>
 
       <button type="submit" class="continue-btn">
@@ -70,17 +70,19 @@ document.getElementById("referenceForm").addEventListener("submit", function(eve
 
   const references = {
     phone: document.getElementById("phone").value.trim(),
-    fileReference: document.getElementById("fileReference").value.trim(),
-    dateReference: document.getElementById("dateReference").value.trim(),
-    guarantorReference: document.getElementById("guarantorReference").value.trim()
+    fileReference: document.getElementById("fileReference").value.trim()
   };
 
-  if (!/^[0-9]{4}$/.test(references.guarantorReference)) {
-    alert("The guarantor-count reference must contain four digits.");
+  if (!references.phone || !references.fileReference) {
+    alert("Please complete both fields.");
     return;
   }
 
-  sessionStorage.setItem("quickLoansReferences", JSON.stringify(references));
+  sessionStorage.setItem(
+    "quickLoansReferences",
+    JSON.stringify(references)
+  );
+
   window.location.href = "/confirmation.html";
 });
 </script>
