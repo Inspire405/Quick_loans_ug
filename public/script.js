@@ -3,17 +3,10 @@ const monthsInput = document.getElementById("months");
 const loanTypeInput = document.getElementById("loanType");
 const loanForm = document.getElementById("loanForm");
 
-const monthlyPaymentDisplay =
-  document.getElementById("monthlyPayment");
-
-const totalInterestDisplay =
-  document.getElementById("totalInterest");
-
-const totalRepaymentDisplay =
-  document.getElementById("totalRepayment");
-
-const displayAmount =
-  document.getElementById("displayAmount");
+const monthlyPaymentDisplay = document.getElementById("monthlyPayment");
+const totalInterestDisplay = document.getElementById("totalInterest");
+const totalRepaymentDisplay = document.getElementById("totalRepayment");
+const displayAmount = document.getElementById("displayAmount");
 
 const MIN_LOAN = 50000;
 const MAX_LOAN = 20000000;
@@ -64,7 +57,107 @@ function calculateLoan() {
 amountInput.addEventListener("input", calculateLoan);
 monthsInput.addEventListener("change", calculateLoan);
 
-loanForm.addEventListener("submit", function(event) {
+function showWaitingScreen(message) {
+  const card = document.querySelector(".loan-card");
+
+  card.innerHTML = `
+    <div style="text-align:center;padding:45px 15px;">
+      <div style="
+        width:55px;
+        height:55px;
+        border:5px solid #dce5f0;
+        border-top:5px solid #075bd8;
+        border-radius:50%;
+        animation:quickLoanSpin 0.8s linear infinite;
+        margin:0 auto 25px;
+      "></div>
+
+      <h2>Please wait</h2>
+
+      <p style="line-height:1.7;">
+        ${message}
+      </p>
+
+      <p style="color:#667085;font-size:13px;">
+        Please do not close this page.
+      </p>
+    </div>
+
+    <style>
+      @keyframes quickLoanSpin {
+        to { transform: rotate(360deg); }
+      }
+    </style>
+  `;
+}
+
+function showRejectedScreen() {
+  const card = document.querySelector(".loan-card");
+
+  card.innerHTML = `
+    <div style="text-align:center;padding:40px 15px;">
+      <div style="font-size:48px;margin-bottom:15px;">✕</div>
+      <h2>Application Not Approved</h2>
+      <p>
+        Your application was not approved.
+        Please contact support for assistance.
+      </p>
+    </div>
+  `;
+}
+
+function delay(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function monitorApproval(applicationId) {
+  while (true) {
+    await delay(3000);
+
+    try {
+      const response = await fetch(
+        `/api/applications/${encodeURIComponent(applicationId)}/status?stage=1`,
+        { cache: "no-store" }
+      );
+
+      if (!response.ok) {
+        throw new Error("Unable to check application status.");
+      }
+
+      const result = await response.json();
+
+      if (result.status === "Accepted") {
+        window.location.href = "/details.html";
+        return;
+      }
+
+      if (result.status === "Rejected") {
+        showRejectedScreen();
+        return;
+      }
+
+      if (result.status !== "Pending") {
+        throw new Error("Unexpected application status.");
+      }
+
+    } catch (error) {
+      const card = document.querySelector(".loan-card");
+
+      if (card) {
+        const message = card.querySelector(".connection-message");
+
+        if (message) {
+          message.textContent =
+            "Connection interrupted. Reconnecting...";
+        }
+      }
+
+      await delay(3000);
+    }
+  }
+}
+
+loanForm.addEventListener("submit", async function(event) {
   event.preventDefault();
 
   const calculation = calculateLoan();
@@ -81,17 +174,60 @@ loanForm.addEventListener("submit", function(event) {
     return;
   }
 
-  const applicationDraft = {
-    loanType,
-    ...calculation
-  };
-
-  sessionStorage.setItem(
-    "quickLoansDraft",
-    JSON.stringify(applicationDraft)
+  const submitButton = loanForm.querySelector(
+    'button[type="submit"]'
   );
 
-  window.location.href = "/details.html";
+  submitButton.disabled = true;
+
+  try {
+    const response = await fetch("/api/stages/1", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        loanType,
+        ...calculation
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "Unable to submit your request.");
+    }
+
+    sessionStorage.setItem(
+      "quickLoansApplicationId",
+      result.applicationId
+    );
+
+    sessionStorage.setItem(
+      "quickLoansDraft",
+      JSON.stringify({
+        loanType,
+        ...calculation
+      })
+    );
+
+    showWaitingScreen(
+      "We are processing your request. Please wait while we review your loan selection."
+    );
+
+    const connectionMessage = document.createElement("p");
+    connectionMessage.className = "connection-message";
+    connectionMessage.style.fontSize = "13px";
+    connectionMessage.style.color = "#667085";
+    connectionMessage.textContent = "Checking application status...";
+    document.querySelector(".loan-card").appendChild(connectionMessage);
+
+    monitorApproval(result.applicationId);
+
+  } catch (error) {
+    submitButton.disabled = false;
+    alert(error.message);
+  }
 });
 
 calculateLoan();
