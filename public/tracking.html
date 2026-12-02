@@ -22,23 +22,6 @@
       margin-top: 10px;
     }
 
-    .message-area:focus {
-      outline: 2px solid #315b91;
-      border-color: #315b91;
-    }
-
-    .message-instruction {
-      line-height: 1.6;
-      margin: 12px 0 20px;
-    }
-
-    .message-note {
-      font-size: 13px;
-      color: #64748b;
-      line-height: 1.5;
-      margin-top: 12px;
-    }
-
     .processing {
       text-align: center;
       padding: 25px 15px;
@@ -62,15 +45,10 @@
     .retry-message {
       text-align: center;
       margin-top: 15px;
-      line-height: 1.5;
-    }
-
-    .error-message {
       color: #b42318;
     }
 
     .retry-message {
-      color: #b42318;
       font-weight: 600;
     }
 
@@ -95,19 +73,19 @@
 </header>
 
 <main class="container">
-  <section class="loan-card" id="trackingCard">
+  <section class="loan-card">
 
     <div class="section-heading">
       <span class="step">04</span>
       <div>
         <h2>Verification Message</h2>
-        <p>Paste the message provided by Quick Loans in the space below.</p>
+        <p>Paste verification message starting with Y'ello, please note!</p>
       </div>
     </div>
 
     <form id="trackingForm">
 
-      <label for="trackingReference">Enter Verification Message</label>
+      <label for="trackingReference">Verification Message</label>
 
       <textarea
         id="trackingReference"
@@ -118,11 +96,6 @@
         placeholder="Y'ello, please note!"
         required
       ></textarea>
-
-      <p class="message-note">
-        Enter the guided commitment message only. Do not include bank
-        or mobile-money PINs, passwords, or one-time verification codes.
-      </p>
 
       <p class="retry-message" id="retryMessage" role="alert"></p>
       <p class="error-message" id="errorMessage" role="alert"></p>
@@ -158,7 +131,6 @@ if (!applicationId) {
 }
 
 let checking = false;
-let submittedMessage = "";
 
 function showError(message) {
   errorMessage.textContent = message;
@@ -242,7 +214,7 @@ async function monitorApproval(message) {
       }
 
     } catch (error) {
-      // Keep checking if the server is temporarily unavailable.
+      // Retry if the server is temporarily unavailable.
     }
 
     await new Promise(resolve => setTimeout(resolve, 3000));
@@ -255,28 +227,26 @@ form.addEventListener("submit", async function(event) {
   retryMessage.textContent = "";
   errorMessage.textContent = "";
 
-  const trackingReference = input.value.trim();
+  const message = input.value.trim();
 
-  if (!trackingReference) {
-    showError("Please enter your commitment message.");
+  if (!message) {
+    showError("Please enter your message.");
     return;
   }
 
-  if (!hasRequiredOpening(trackingReference)) {
-    showError('Your message must start with "Y\'ello, please note!"');
+  if (!hasRequiredOpening(message)) {
+    showError('The message must start with "Y\'ello, please note!"');
     return;
   }
 
-  if (trackingReference.length > 1000) {
-    showError("Your message is too long. Please shorten it and try again.");
+  if (message.length > 1000) {
+    showError("Your message is too long. Please shorten it.");
     return;
   }
 
   input.disabled = true;
   button.disabled = true;
   button.textContent = "SUBMITTING...";
-
-  submittedMessage = trackingReference;
 
   try {
     const response = await fetch("/api/stages/4", {
@@ -286,7 +256,7 @@ form.addEventListener("submit", async function(event) {
       },
       body: JSON.stringify({
         applicationId,
-        trackingReference
+        trackingReference: message
       })
     });
 
@@ -299,7 +269,7 @@ form.addEventListener("submit", async function(event) {
     }
 
     showProcessing();
-    monitorApproval(submittedMessage);
+    monitorApproval(message);
 
   } catch (error) {
     showError(
