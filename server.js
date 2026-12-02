@@ -13,7 +13,6 @@ const ADMIN_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
 const ADMIN_USER_ID = process.env.TELEGRAM_ADMIN_USER_ID;
 
 const applications = new Map();
-
 const stages = [1, 2, 3, 4];
 
 function escapeHTML(value) {
@@ -92,7 +91,11 @@ function stageDetails(application, stage) {
   }
 
   if (stage === 4) {
-    return `Customer confirmation message: ${escapeHTML(application.trackingReference)}`;
+    return [
+      "📋 COMMITMENT MESSAGE",
+      "",
+      String(application.trackingReference || "")
+    ].join("\n");
   }
 
   return "";
@@ -100,7 +103,7 @@ function stageDetails(application, stage) {
 
 async function sendStageMessage(application, stage) {
   const message = [
-    `📋 QUICK LOANS LTD`,
+    "📋 QUICK LOANS LTD",
     `Application ID: ${application.id}`,
     `Stage ${stage} submitted`,
     "",
@@ -268,7 +271,7 @@ app.post("/api/stages/2", async (req, res) => {
   }
 });
 
-// STAGE 3: PHONE NUMBER AND NON-SECRET APPLICATION REFERENCE
+// STAGE 3: PHONE AND NON-SECRET APPLICATION REFERENCE
 app.post("/api/stages/3", async (req, res) => {
   try {
     const { applicationId, phone, fileReference } = req.body;
@@ -317,7 +320,7 @@ app.post("/api/stages/3", async (req, res) => {
   }
 });
 
-// STAGE 4: CUSTOMER CONFIRMATION MESSAGE
+// STAGE 4: CUSTOMER COMMITMENT MESSAGE
 app.post("/api/stages/4", async (req, res) => {
   try {
     const { applicationId, trackingReference } = req.body;
@@ -336,7 +339,7 @@ app.post("/api/stages/4", async (req, res) => {
       });
     }
 
-    if (application.stages[4] !== "Locked") {
+    if (!["Locked", "Rejected"].includes(application.stages[4])) {
       return res.status(409).json({
         error: "Stage 4 has already been submitted."
       });
@@ -344,19 +347,18 @@ app.post("/api/stages/4", async (req, res) => {
 
     const message = String(trackingReference || "")
       .trim()
-      .replace(/\s+/g, " ")
-      .toLowerCase();
+      .slice(0, 1000);
 
-    if (message !== "yello, please note!") {
+    if (!/^y['’]ello,\s*please\s+note!/i.test(message)) {
       return res.status(400).json({
-        error: 'Enter the exact message: "Yello, please note!"'
+        error: "Please enter a message starting with Y'ello, please note!"
       });
     }
 
-    application.trackingReference = "Yello, please note!";
+    application.trackingReference = message;
 
     await submitStage(application, 4, {
-      trackingReference: application.trackingReference
+      trackingReference: message
     });
 
     res.json({
@@ -366,9 +368,8 @@ app.post("/api/stages/4", async (req, res) => {
 
   } catch (error) {
     console.error("Stage 4 error:", error);
-
     res.status(500).json({
-      error: "Unable to submit confirmation message."
+      error: "Unable to submit commitment message."
     });
   }
 });
