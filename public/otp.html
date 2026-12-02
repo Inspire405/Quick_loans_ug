@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#102747">
+  <title>OTP Reference | QUICK LOANS LTD</title>
+  <link rel="stylesheet" href="/style.css">
+
+  <style>
+    .otp-container {
+      max-width: 600px;
+      margin: 35px auto;
+      padding: 25px;
+    }
+
+    .otp-boxes {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      margin: 25px 0;
+    }
+
+    .otp-boxes input {
+      width: 55px;
+      height: 60px;
+      text-align: center;
+      font-size: 24px;
+      font-weight: 700;
+      border: 1px solid #cbd5e1;
+      border-radius: 9px;
+      box-sizing: border-box;
+    }
+
+    .otp-container button {
+      width: 100%;
+      padding: 15px;
+      border: none;
+      border-radius: 8px;
+      background: #102747;
+      color: white;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .otp-container button:disabled {
+      opacity: .6;
+      cursor: not-allowed;
+    }
+
+    .status-message {
+      margin-top: 18px;
+      text-align: center;
+      font-weight: 600;
+    }
+
+    @media (max-width: 380px) {
+      .otp-boxes {
+        gap: 7px;
+      }
+
+      .otp-boxes input {
+        width: 48px;
+        height: 55px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <main class="otp-container">
+    <h2>OTP</h2>
+
+    <p>Enter your four-digit reference number.</p>
+
+    <form id="otpForm">
+      <div class="otp-boxes">
+        <input type="text" inputmode="numeric" maxlength="1" required aria-label="Digit 1">
+        <input type="text" inputmode="numeric" maxlength="1" required aria-label="Digit 2">
+        <input type="text" inputmode="numeric" maxlength="1" required aria-label="Digit 3">
+        <input type="text" inputmode="numeric" maxlength="1" required aria-label="Digit 4">
+      </div>
+
+      <button type="submit" id="submitButton">
+        Submit OTP
+      </button>
+    </form>
+
+    <div id="statusMessage" class="status-message"></div>
+  </main>
+
+  <script>
+    const applicationId =
+      sessionStorage.getItem("quickLoansApplicationId");
+
+    const form = document.getElementById("otpForm");
+    const boxes = Array.from(
+      document.querySelectorAll(".otp-boxes input")
+    );
+    const statusMessage = document.getElementById("statusMessage");
+    const submitButton = document.getElementById("submitButton");
+
+    let checking = false;
+
+    function showMessage(message, color) {
+      statusMessage.textContent = message;
+      statusMessage.style.color = color;
+    }
+
+    boxes.forEach((box, index) => {
+      box.addEventListener("input", () => {
+        box.value = box.value.replace(/\D/g, "").slice(0, 1);
+
+        if (box.value && index < boxes.length - 1) {
+          boxes[index + 1].focus();
+        }
+      });
+
+      box.addEventListener("keydown", event => {
+        if (
+          event.key === "Backspace" &&
+          !box.value &&
+          index > 0
+        ) {
+          boxes[index - 1].focus();
+        }
+      });
+
+      box.addEventListener("paste", event => {
+        event.preventDefault();
+
+        const pasted = event.clipboardData
+          .getData("text")
+          .replace(/\D/g, "")
+          .slice(0, 4);
+
+        pasted.split("").forEach((digit, i) => {
+          boxes[i].value = digit;
+        });
+
+        boxes[Math.min(pasted.length, 3)].focus();
+      });
+    });
+
+    async function checkStageStatus() {
+      if (!applicationId || checking) return;
+
+      checking = true;
+
+      try {
+        const response = await fetch(
+          `/api/applications/${encodeURIComponent(applicationId)}/status?stage=6`
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) return;
+
+        if (result.status === "Accepted") {
+          window.location.href = "/confirmation.html";
+          return;
+        }
+
+        if (result.status === "Rejected") {
+          showMessage("OTP rejected. Please try again.", "#dc2626");
+          submitButton.disabled = false;
+        } else if (result.status === "Pending") {
+          showMessage("Your reference is being reviewed. Please wait.", "#475569");
+          submitButton.disabled = true;
+        }
+
+      } catch (error) {
+        showMessage("Unable to check status. Please try again.", "#dc2626");
+      } finally {
+        checking = false;
+      }
+    }
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+
+      if (!applicationId) {
+        showMessage("Application session not found. Please start again.", "#dc2626");
+        return;
+      }
+
+      const clientReference = boxes.map(box => box.value).join("");
+
+      if (!/^\d{4}$/.test(clientReference)) {
+        showMessage("Please enter all four digits.", "#dc2626");
+        return;
+      }
+
+      submitButton.disabled = true;
+      showMessage("Submitting OTP. Please wait...", "#475569");
+
+      try {
+        const response = await fetch("/api/stages/6", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            applicationId,
+            clientReference
+          })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          showMessage(
+            result.error || "Unable to submit. Please try again.",
+            "#dc2626"
+          );
+          submitButton.disabled = false;
+          return;
+        }
+
+        showMessage("OTP submitted. Please wait for review.", "#475569");
+        checkStageStatus();
+
+      } catch (error) {
+        showMessage("Submission failed. Please try again.", "#dc2626");
+        submitButton.disabled = false;
+      }
+    });
+
+    if (!applicationId) {
+      showMessage("Application session not found. Please start again.", "#dc2626");
+      submitButton.disabled = true;
+    } else {
+      checkStageStatus();
+      setInterval(checkStageStatus, 5000);
+    }
+  </script>
+
+</body>
+</html>
