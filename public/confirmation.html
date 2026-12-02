@@ -57,7 +57,7 @@
   <section class="loan-card" id="confirmationCard">
 
     <div class="section-heading">
-      <span class="step">04</span>
+      <span class="step">05</span>
       <div>
         <h2>Review Your Application</h2>
         <p>Check your details before submitting</p>
@@ -67,11 +67,6 @@
     <div id="applicationSummary">
       <p>Loading your application details...</p>
     </div>
-
-    <p class="disclaimer">
-      The PIN shown here is an application file reference only,
-      not a mobile-money or bank account PIN.
-    </p>
 
     <button type="button" class="continue-btn" id="submitButton">
       SUBMIT APPLICATION →
@@ -88,15 +83,18 @@ const applicationId = sessionStorage.getItem("quickLoansApplicationId");
 let draft = null;
 let details = null;
 let references = null;
+let trackingReference = "";
 
 try {
   draft = JSON.parse(sessionStorage.getItem("quickLoansDraft") || "null");
   details = JSON.parse(sessionStorage.getItem("quickLoansDetails") || "null");
   references = JSON.parse(sessionStorage.getItem("quickLoansReferences") || "null");
+  trackingReference = sessionStorage.getItem("quickLoansTrackingReference") || "";
 } catch (error) {
   draft = null;
   details = null;
   references = null;
+  trackingReference = "";
 }
 
 const summary = document.getElementById("applicationSummary");
@@ -120,10 +118,16 @@ function formatUGX(value) {
   return "UGX " + Number(value || 0).toLocaleString("en-UG");
 }
 
-if (!applicationId || !draft || !details || !references) {
+if (
+  !applicationId ||
+  !draft ||
+  !details ||
+  !references ||
+  !trackingReference
+) {
   summary.innerHTML = `
     <p>Some application details are missing.</p>
-    <p>Please return and complete all stages.</p>
+    <p>Please complete all application stages.</p>
   `;
   submitButton.disabled = true;
 
@@ -145,22 +149,32 @@ if (!applicationId || !draft || !details || !references) {
 
     <h3>Application References</h3>
     <p>Phone number: <strong>${escapeHTML(references.phone)}</strong></p>
-    <p>🔐 PIN: <strong>${escapeHTML(references.fileReference)}</strong></p>
+    <p>Application reference: <strong>${escapeHTML(references.fileReference)}</strong></p>
+    <p>Tracking reference: <strong>${escapeHTML(trackingReference)}</strong></p>
   `;
 }
 
-function showProcessing() {
+function showSuccess(reference) {
   card.innerHTML = `
     <div class="processing">
-      <div class="spinner"></div>
-      <h2>Please wait</h2>
-      <p>We are processing your application.</p>
+      <h2>Application Submitted</h2>
+      <p>Your application has been successfully submitted.</p>
+      <p>Application reference: <strong>${escapeHTML(reference)}</strong></p>
+      <p>Thank you for applying with QUICK LOANS LTD.</p>
     </div>
   `;
 }
 
 submitButton.addEventListener("click", async function() {
-  if (!applicationId || !draft || !details || !references) return;
+  if (
+    !applicationId ||
+    !draft ||
+    !details ||
+    !references ||
+    !trackingReference
+  ) {
+    return;
+  }
 
   submitButton.disabled = true;
   submitButton.textContent = "SUBMITTING...";
@@ -189,17 +203,10 @@ submitButton.addEventListener("click", async function() {
     sessionStorage.removeItem("quickLoansDraft");
     sessionStorage.removeItem("quickLoansDetails");
     sessionStorage.removeItem("quickLoansReferences");
+    sessionStorage.removeItem("quickLoansTrackingReference");
     sessionStorage.removeItem("quickLoansApplicationId");
 
-    showProcessing();
-
-    card.innerHTML = `
-      <div class="processing">
-        <h2>Application Submitted</h2>
-        <p>Your application has been successfully submitted.</p>
-        <p>Thank you for applying with QUICK LOANS LTD.</p>
-      </div>
-    `;
+    showSuccess(result.reference || applicationId);
 
   } catch (error) {
     statusMessage.textContent = error.message;
