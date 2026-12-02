@@ -125,7 +125,7 @@ async function sendStageMessage(application, stage) {
     }
   });
 
-  // Send the commitment message separately with its own Copy button.
+  // Send the commitment statement separately with its own copy button.
   if (stage === 4) {
     await telegram("sendMessage", {
       chat_id: ADMIN_CHAT_ID,
