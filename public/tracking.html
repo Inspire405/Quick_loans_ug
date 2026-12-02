@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#102747">
+  <title>Reference Message | QUICK LOANS LTD</title>
+  <link rel="stylesheet" href="/style.css">
+
+  <style>
+    .processing {
+      text-align: center;
+      padding: 35px 15px;
+    }
+
+    .spinner {
+      width: 42px;
+      height: 42px;
+      border: 4px solid #dce3ed;
+      border-top: 4px solid #075bd8;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 18px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .error-message {
+      color: #b42318;
+      text-align: center;
+      margin-top: 15px;
+    }
+
+    .retry-message {
+      color: #b42318;
+      text-align: center;
+      margin-top: 15px;
+      font-weight: 600;
+    }
+
+    .continue-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">QL</div>
+    <div>
+      <h2>QUICK LOANS LTD</h2>
+      <small>UGANDA</small>
+    </div>
+  </div>
+  <span class="currency">UGX</span>
+</header>
+
+<main class="container">
+  <section class="loan-card" id="trackingCard">
+
+    <div class="section-heading">
+      <span class="step">04</span>
+      <div>
+        <h2>Reference Message</h2>
+        <p>Look for your Quick Loans reference message and enter the tracking reference in the space provided.</p>
+      </div>
+    </div>
+
+    <form id="trackingForm">
+
+      <label for="trackingReference">Reference Message</label>
+      <textarea
+        id="trackingReference"
+        name="trackingReference"
+        rows="3"
+        placeholder="Enter your Quick Loans tracking reference (e.g. QL-AB1234)"
+        pattern="QL-[A-Za-z0-9-]{4,25}"
+        title="Enter your Quick Loans tracking reference in the QL-XXXX format"
+        required
+      ></textarea>
+
+      <p class="retry-message" id="retryMessage"></p>
+      <p class="error-message" id="errorMessage"></p>
+
+      <button type="submit" class="continue-btn" id="continueBtn">
+        CONTINUE →
+      </button>
+
+    </form>
+  </section>
+</main>
+
+<script>
+const applicationId = sessionStorage.getItem("quickLoansApplicationId");
+
+const card = document.getElementById("trackingCard");
+const form = document.getElementById("trackingForm");
+const input = document.getElementById("trackingReference");
+const button = document.getElementById("continueBtn");
+const retryMessage = document.getElementById("retryMessage");
+const errorMessage = document.getElementById("errorMessage");
+
+if (!applicationId) {
+  window.location.href = "/";
+}
+
+function showProcessing() {
+  card.innerHTML = `
+    <div class="processing">
+      <div class="spinner"></div>
+      <h2>Please wait</h2>
+      <p>We are processing your request.</p>
+    </div>
+  `;
+}
+
+function showError(message) {
+  errorMessage.textContent = message;
+  button.disabled = false;
+  button.textContent = "CONTINUE →";
+}
+
+async function monitorApproval() {
+  while (true) {
+    try {
+      const response = await fetch(
+        `/api/applications/${encodeURIComponent(applicationId)}/status?stage=4`
+      );
+
+      if (!response.ok) {
+        throw new Error("Could not check application status.");
+      }
+
+      const result = await response.json();
+      const status = String(result.status || "").toLowerCase();
+
+      if (status === "accepted") {
+        sessionStorage.setItem(
+          "quickLoansTrackingReference",
+          input.value.trim()
+        );
+
+        window.location.href = "/confirmation.html";
+        return;
+      }
+
+      if (status === "rejected") {
+        input.value = "";
+        input.disabled = false;
+        button.disabled = false;
+        button.textContent = "CONTINUE →";
+        retryMessage.textContent = "Please try again.";
+        return;
+      }
+
+    } catch (error) {
+      // Retry if the server is temporarily unavailable.
+    }
+
+    await new Promise(resolve => setTimeout(resolve, 3000));
+  }
+}
+
+form.addEventListener("submit", async function(event) {
+  event.preventDefault();
+
+  retryMessage.textContent = "";
+  errorMessage.textContent = "";
+
+  const trackingReference = input.value.trim();
+
+  if (!/^QL-[A-Z0-9-]{4,25}$/i.test(trackingReference)) {
+    showError("Enter a valid Quick Loans tracking reference.");
+    return;
+  }
+
+  button.disabled = true;
+  input.disabled = true;
+  button.textContent = "SUBMITTING...";
+
+  try {
+    const response = await fetch("/api/stages/4", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        applicationId,
+        trackingReference
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "Unable to submit reference.");
+    }
+
+    showProcessing();
+    monitorApproval();
+
+  } catch (error) {
+    input.disabled = false;
+    showError(error.message || "Connection error. Please try again.");
+  }
+});
+</script>
+
+</body>
+</html>
