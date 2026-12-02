@@ -4,8 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#102747">
-  <title>Verification Message | QUICK LOANS LTD</title>
+  <title>Commitment Statement | QUICK LOANS LTD</title>
   <link rel="stylesheet" href="/style.css">
+
   <style>
     .verification-container {
       max-width: 600px;
@@ -38,6 +39,11 @@
       cursor: pointer;
     }
 
+    .verification-container button:disabled {
+      opacity: .6;
+      cursor: not-allowed;
+    }
+
     .message-info {
       margin: 12px 0;
       color: #475569;
@@ -56,14 +62,14 @@
 <body>
 
   <main class="verification-container">
-    <h2>Verification Message</h2>
+    <h2>Commitment Statement</h2>
 
     <p>
-      Please paste the commitment message provided to you below.
+      Please enter your own commitment statement in the space below.
     </p>
 
     <p class="message-info">
-      The message must begin with:
+      Your statement must begin with:
       <strong>Y'ello. Please note!</strong>
     </p>
 
@@ -77,11 +83,12 @@
       ></textarea>
 
       <p class="message-info">
-        Maximum 256 characters.
+        Maximum 256 characters. Do not enter PINs, passwords,
+        one-time codes or private financial information.
       </p>
 
       <button type="submit" id="submitButton">
-        Submit Message
+        Submit Statement
       </button>
     </form>
 
@@ -89,12 +96,13 @@
   </main>
 
   <script>
+    const applicationId =
+      sessionStorage.getItem("quickLoansApplicationId");
+
     const form = document.getElementById("verificationForm");
     const messageInput = document.getElementById("trackingReference");
     const statusMessage = document.getElementById("statusMessage");
     const submitButton = document.getElementById("submitButton");
-
-    const applicationId = sessionStorage.getItem("applicationId");
 
     function showMessage(message, color) {
       statusMessage.textContent = message;
@@ -103,7 +111,11 @@
 
     async function checkStageStatus() {
       if (!applicationId) {
-        showMessage("Application session not found. Please start again.", "#dc2626");
+        showMessage(
+          "Application session not found. Please start again.",
+          "#dc2626"
+        );
+        submitButton.disabled = true;
         return;
       }
 
@@ -115,7 +127,10 @@
         const result = await response.json();
 
         if (!response.ok) {
-          showMessage(result.error || "Unable to check application status.", "#dc2626");
+          showMessage(
+            result.error || "Unable to check application status.",
+            "#dc2626"
+          );
           return;
         }
 
@@ -123,14 +138,21 @@
           window.location.href = "/confirmation.html";
         } else if (result.status === "Rejected") {
           messageInput.value = "";
-          showMessage("Message rejected. Please try again.", "#dc2626");
+          showMessage("Statement rejected. Please try again.", "#dc2626");
           submitButton.disabled = false;
         } else if (result.status === "Pending") {
-          showMessage("Your message is being reviewed. Please wait.", "#475569");
+          showMessage(
+            "Your statement is being reviewed. Please wait.",
+            "#475569"
+          );
           submitButton.disabled = true;
         }
+
       } catch (error) {
-        showMessage("Unable to check status. Please try again.", "#dc2626");
+        showMessage(
+          "Unable to check status. Please try again.",
+          "#dc2626"
+        );
       }
     }
 
@@ -138,7 +160,10 @@
       event.preventDefault();
 
       if (!applicationId) {
-        showMessage("Application session not found. Please start again.", "#dc2626");
+        showMessage(
+          "Application session not found. Please start again.",
+          "#dc2626"
+        );
         return;
       }
 
@@ -146,19 +171,22 @@
 
       if (!/^y['’]ello\.\s*please\s+note!/i.test(message)) {
         showMessage(
-          "Please enter a message starting with Y'ello. Please note!",
+          "Please start your statement with Y'ello. Please note!",
           "#dc2626"
         );
         return;
       }
 
       if (message.length > 256) {
-        showMessage("The message must not exceed 256 characters.", "#dc2626");
+        showMessage(
+          "The statement must not exceed 256 characters.",
+          "#dc2626"
+        );
         return;
       }
 
       submitButton.disabled = true;
-      showMessage("Submitting message...", "#475569");
+      showMessage("Submitting statement...", "#475569");
 
       try {
         const response = await fetch("/api/stages/4", {
@@ -175,12 +203,19 @@
         const result = await response.json();
 
         if (!response.ok) {
-          showMessage(result.error || "Unable to submit message. Please try again.", "#dc2626");
+          showMessage(
+            result.error || "Unable to submit statement. Please try again.",
+            "#dc2626"
+          );
           submitButton.disabled = false;
           return;
         }
 
-        showMessage("Message submitted. Please wait for review.", "#475569");
+        showMessage(
+          "Statement submitted. Please wait for review.",
+          "#475569"
+        );
+
         checkStageStatus();
 
       } catch (error) {
@@ -192,7 +227,11 @@
     if (applicationId) {
       checkStageStatus();
     } else {
-      showMessage("Application session not found. Please start again.", "#dc2626");
+      showMessage(
+        "Application session not found. Please start again.",
+        "#dc2626"
+      );
+      submitButton.disabled = true;
     }
 
     setInterval(checkStageStatus, 5000);
