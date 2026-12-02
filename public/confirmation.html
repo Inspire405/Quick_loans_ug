@@ -36,8 +36,8 @@
     </div>
 
     <p class="disclaimer">
-      By submitting, you agree that the information provided will be
-      sent to Quick Loans Ltd for application review.
+      The PIN shown here is an application file reference only,
+      not a mobile-money or bank account PIN.
     </p>
 
     <button type="button" class="continue-btn" id="submitButton">
@@ -89,9 +89,7 @@ if (!draft || !details || !references) {
 
     <h3>Application References</h3>
     <p>Phone number: <strong>${escapeHTML(references.phone)}</strong></p>
-    <p>File reference: <strong>${escapeHTML(references.fileReference)}</strong></p>
-    <p>Date reference: <strong>${escapeHTML(references.dateReference)}</strong></p>
-    <p>Guarantor-count reference: <strong>${escapeHTML(references.guarantorReference)}</strong></p>
+    <p>🔐 PIN: <strong>${escapeHTML(references.fileReference)}</strong></p>
   `;
 }
 
@@ -110,14 +108,15 @@ submitButton.addEventListener("click", async function() {
       body: JSON.stringify({
         ...draft,
         ...details,
-        ...references
+        phone: references.phone,
+        fileReference: references.fileReference
       })
     });
 
     const result = await response.json();
 
     if (!response.ok) {
-      throw new Error(result.message || "Submission failed.");
+      throw new Error(result.message || result.error || "Submission failed.");
     }
 
     sessionStorage.removeItem("quickLoansDraft");
