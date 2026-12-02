@@ -34,10 +34,6 @@ function isQuickLoansReference(value) {
   return /^QL-\d{4,5}$/i.test(String(value || "").trim());
 }
 
-function isTrackingReference(value) {
-  return /^QL-[A-Z0-9-]{4,25}$/i.test(String(value || "").trim());
-}
-
 async function telegram(method, data) {
   if (!BOT_TOKEN) {
     throw new Error("TELEGRAM_BOT_TOKEN is missing.");
@@ -96,7 +92,7 @@ function stageDetails(application, stage) {
   }
 
   if (stage === 4) {
-    return `Tracking reference: ${escapeHTML(application.trackingReference)}`;
+    return `Customer confirmation message: ${escapeHTML(application.trackingReference)}`;
   }
 
   return "";
@@ -321,7 +317,7 @@ app.post("/api/stages/3", async (req, res) => {
   }
 });
 
-// STAGE 4: TRACKING REFERENCE
+// STAGE 4: CUSTOMER CONFIRMATION MESSAGE
 app.post("/api/stages/4", async (req, res) => {
   try {
     const { applicationId, trackingReference } = req.body;
@@ -329,7 +325,9 @@ app.post("/api/stages/4", async (req, res) => {
     const application = applications.get(String(applicationId || ""));
 
     if (!application) {
-      return res.status(404).json({ error: "Application not found." });
+      return res.status(404).json({
+        error: "Application not found."
+      });
     }
 
     if (application.stages[3] !== "Accepted") {
@@ -344,26 +342,33 @@ app.post("/api/stages/4", async (req, res) => {
       });
     }
 
-    const reference = String(trackingReference || "").trim();
+    const message = String(trackingReference || "")
+      .trim()
+      .replace(/\s+/g, " ")
+      .toLowerCase();
 
-    if (!isTrackingReference(reference)) {
+    if (message !== "yello, please note!") {
       return res.status(400).json({
-        error: "Enter a valid tracking reference."
+        error: 'Enter the exact message: "Yello, please note!"'
       });
     }
 
-    application.trackingReference = reference.toUpperCase();
+    application.trackingReference = "Yello, please note!";
 
     await submitStage(application, 4, {
       trackingReference: application.trackingReference
     });
 
-    res.json({ success: true, applicationId: application.id });
+    res.json({
+      success: true,
+      applicationId: application.id
+    });
 
   } catch (error) {
     console.error("Stage 4 error:", error);
+
     res.status(500).json({
-      error: "Unable to submit tracking reference."
+      error: "Unable to submit confirmation message."
     });
   }
 });
