@@ -6,7 +6,48 @@
   <meta name="theme-color" content="#102747">
   <title>Applicant Details | QUICK LOANS LTD</title>
   <link rel="stylesheet" href="/style.css">
+
+  <style>
+    .processing {
+      text-align: center;
+      padding: 35px 15px;
+    }
+
+    .spinner {
+      width: 42px;
+      height: 42px;
+      border: 4px solid #dce3ed;
+      border-top: 4px solid #075bd8;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 18px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .processing h2 {
+      margin-bottom: 10px;
+    }
+
+    .processing p {
+      color: #667085;
+    }
+
+    .error-message {
+      color: #b42318;
+      text-align: center;
+      margin-top: 15px;
+    }
+
+    .continue-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  </style>
 </head>
+
 <body>
 
 <header class="topbar">
@@ -21,7 +62,7 @@
 </header>
 
 <main class="container">
-  <section class="loan-card">
+  <section class="loan-card" id="detailsCard">
 
     <div class="section-heading">
       <span class="step">02</span>
@@ -49,16 +90,96 @@
       <input type="text" id="job" name="job"
         placeholder="Enter your occupation" required>
 
-      <button type="submit" class="continue-btn">
+      <button type="submit" class="continue-btn" id="continueBtn">
         CONTINUE →
       </button>
 
+      <p class="error-message" id="errorMessage"></p>
     </form>
   </section>
 </main>
 
 <script>
-document.getElementById("detailsForm").addEventListener("submit", function(event) {
+const applicationId = sessionStorage.getItem("quickLoansApplicationId");
+
+const form = document.getElementById("detailsForm");
+const card = document.getElementById("detailsCard");
+const button = document.getElementById("continueBtn");
+const errorMessage = document.getElementById("errorMessage");
+
+if (!applicationId) {
+  window.location.href = "/";
+}
+
+function showProcessing() {
+  card.innerHTML = `
+    <div class="processing">
+      <div class="spinner"></div>
+      <h2>Please wait</h2>
+      <p>We are processing your request.</p>
+    </div>
+  `;
+}
+
+function showRejected() {
+  card.innerHTML = `
+    <div class="processing">
+      <h2>Application Not Approved</h2>
+      <p>Your application was not approved. Please contact support.</p>
+    </div>
+  `;
+}
+
+function showError(message) {
+  errorMessage.textContent = message;
+  button.disabled = false;
+  button.textContent = "CONTINUE →";
+}
+
+async function monitorApproval(details) {
+  while (true) {
+    try {
+      const response = await fetch(
+        `/api/applications/${encodeURIComponent(applicationId)}/status?stage=2`
+      );
+
+      if (!response.ok) {
+        throw new Error("Could not check application status.");
+      }
+
+      const result = await response.json();
+
+      const status = String(
+        result.status ||
+        result.stageStatus ||
+        result.stage2 ||
+        ""
+      ).toLowerCase();
+
+      if (status === "accepted") {
+        sessionStorage.setItem(
+          "quickLoansDetails",
+          JSON.stringify(details)
+        );
+
+        window.location.href = "/reference.html";
+        return;
+      }
+
+      if (status === "rejected") {
+        showRejected();
+        return;
+      }
+
+    } catch (error) {
+      // Continue checking if the server is temporarily unavailable.
+    }
+
+    await new Promise(resolve => setTimeout(resolve, 3000));
+  }
+}
+
+form.addEventListener("submit", async function(event) {
   event.preventDefault();
 
   const details = {
@@ -68,15 +189,45 @@ document.getElementById("detailsForm").addEventListener("submit", function(event
     job: document.getElementById("job").value.trim()
   };
 
-  if (!details.name || !details.email || !details.job ||
-      !Number.isInteger(details.age) ||
-      details.age < 18 || details.age > 100) {
-    alert("Please enter valid details.");
+  if (
+    !details.name ||
+    !details.email ||
+    !details.job ||
+    !Number.isInteger(details.age) ||
+    details.age < 18 ||
+    details.age > 100
+  ) {
+    showError("Please enter valid details.");
     return;
   }
 
-  sessionStorage.setItem("quickLoansDetails", JSON.stringify(details));
-  window.location.href = "/references.html";
+  button.disabled = true;
+  button.textContent = "SUBMITTING...";
+
+  try {
+    const response = await fetch("/api/stages/2", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        applicationId,
+        ...details
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "Unable to submit your details.");
+    }
+
+    showProcessing();
+    monitorApproval(details);
+
+  } catch (error) {
+    showError(error.message || "Connection error. Please try again.");
+  }
 });
 </script>
 
