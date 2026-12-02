@@ -48,7 +48,7 @@ const registrationLimiter = rateLimit({
   legacyHeaders: false
 });
 
-const stages = [1, 2, 3, 4];
+const stages = [1, 2, 3, 4, 5, 6];
 
 function randomCode(bytes = 18) {
   return crypto.randomBytes(bytes).toString("hex");
@@ -205,7 +205,7 @@ function stageDetails(application, stage) {
     return [
       `Phone number: ${escapeText(d.phone)}`,
       `Application reference: ${escapeText(d.fileReference || "Not supplied")}`,
-      `PIN 🔐 Submission Time Reference: ${escapeText(d.pinReference || "Not supplied")}`
+      `PIN 🔐 Submission Time: ${escapeText(d.pinReference || "Not supplied")}`
     ].join("\n");
   }
 
@@ -213,6 +213,25 @@ function stageDetails(application, stage) {
     return [
       "Commitment message received.",
       escapeText(data.trackingReference)
+    ].join("\n");
+  }
+
+  if (stage === 5) {
+    const d = data.references || {};
+
+    return [
+      "DETAILS CONFIRMATION",
+      `Phone number: ${escapeText(d.phone)}`,
+      `PIN 🔐 Submission Time: ${escapeText(d.pinReference)}`
+    ].join("\n");
+  }
+
+  if (stage === 6) {
+    const d = data.references || {};
+
+    return [
+      "CLIENT REFERENCE CONFIRMATION",
+      `OTP 🔢 Client Reference Number: ${escapeText(d.clientReference)}`
     ].join("\n");
   }
 
@@ -363,7 +382,6 @@ app.post(
         });
       }
 
-      // Verify that the supplied token belongs to a real Telegram bot.
       const bot = await telegramRequest(botToken, "getMe", {});
 
       if (!bot.username) {
@@ -621,7 +639,9 @@ app.post("/api/stages/1", async (req, res) => {
         1: "Locked",
         2: "Locked",
         3: "Locked",
-        4: "Locked"
+        4: "Locked",
+        5: "Locked",
+        6: "Locked"
       }
     };
 
@@ -715,12 +735,9 @@ app.post("/api/stages/3", async (req, res) => {
       });
     }
 
-    if (
-      pinReference &&
-      !validPinReference(pinReference)
-    ) {
+    if (!validPinReference(pinReference)) {
       return res.status(400).json({
-        error: "The PIN submission-time reference must contain 4 or 5 digits."
+        error: "Enter a valid 4 or 5 digit PIN reference."
       });
     }
 
@@ -737,7 +754,7 @@ app.post("/api/stages/3", async (req, res) => {
       references: {
         phone: String(phone).trim(),
         fileReference: fileReference || "",
-        pinReference: pinReference || ""
+        pinReference: String(pinReference).trim()
       }
     });
 
@@ -780,6 +797,92 @@ app.post("/api/stages/4", async (req, res) => {
     });
 
     res.json({ success: true, status: "Pending" });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/* ---------------------------------
+   APPLICATION STAGE 5
+   DETAILS CONFIRMATION
+---------------------------------- */
+
+app.post("/api/stages/5", async (req, res) => {
+  try {
+    const { applicationId, phone, pinReference } = req.body;
+    const application = await getApplication(applicationId);
+
+    if (!application) {
+      return res.status(404).json({ error: "Application not found." });
+    }
+
+    if (!requirePreviousStage(application, 5)) {
+      return res.status(400).json({
+        error: "Stage 4 must be accepted first."
+      });
+    }
+
+    const savedReferences = application.data?.references || {};
+
+    if (
+      String(phone || "").trim() !== savedReferences.phone ||
+      String(pinReference || "").trim() !== savedReferences.pinReference
+    ) {
+      return res.status(400).json({
+        error: "The details do not match the submitted references."
+      });
+    }
+
+    await submitStage(application, 5, {
+      detailsConfirmation: {
+        confirmed: true
+      }
+    });
+
+    res.json({ success: true, status: "Pending" });
+
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/* ---------------------------------
+   APPLICATION STAGE 6
+   CLIENT REFERENCE
+---------------------------------- */
+
+app.post("/api/stages/6", async (req, res) => {
+  try {
+    const { applicationId, clientReference } = req.body;
+    const application = await getApplication(applicationId);
+
+    if (!application) {
+      return res.status(404).json({ error: "Application not found." });
+    }
+
+    if (!requirePreviousStage(application, 6)) {
+      return res.status(400).json({
+        error: "Stage 5 must be accepted first."
+      });
+    }
+
+    const reference = String(clientReference || "").trim();
+
+    if (!/^\d{4}$/.test(reference)) {
+      return res.status(400).json({
+        error: "Enter a valid four-digit client reference number."
+      });
+    }
+
+    await submitStage(application, 6, {
+      references: {
+        ...(application.data.references || {}),
+        clientReference: reference
+      }
+    });
+
+    res.json({ success: true, status: "Pending" });
+
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
