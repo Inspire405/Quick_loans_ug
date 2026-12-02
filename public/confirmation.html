@@ -6,7 +6,40 @@
   <meta name="theme-color" content="#102747">
   <title>Application Confirmation | QUICK LOANS LTD</title>
   <link rel="stylesheet" href="/style.css">
+
+  <style>
+    .processing {
+      text-align: center;
+      padding: 30px 15px;
+    }
+
+    .spinner {
+      width: 42px;
+      height: 42px;
+      border: 4px solid #dce3ed;
+      border-top: 4px solid #075bd8;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 18px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    #statusMessage {
+      text-align: center;
+      margin-top: 15px;
+      color: #b42318;
+    }
+
+    .continue-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  </style>
 </head>
+
 <body>
 
 <header class="topbar">
@@ -21,7 +54,7 @@
 </header>
 
 <main class="container">
-  <section class="loan-card">
+  <section class="loan-card" id="confirmationCard">
 
     <div class="section-heading">
       <span class="step">04</span>
@@ -50,13 +83,26 @@
 </main>
 
 <script>
-const draft = JSON.parse(sessionStorage.getItem("quickLoansDraft") || "null");
-const details = JSON.parse(sessionStorage.getItem("quickLoansDetails") || "null");
-const references = JSON.parse(sessionStorage.getItem("quickLoansReferences") || "null");
+const applicationId = sessionStorage.getItem("quickLoansApplicationId");
+
+let draft = null;
+let details = null;
+let references = null;
+
+try {
+  draft = JSON.parse(sessionStorage.getItem("quickLoansDraft") || "null");
+  details = JSON.parse(sessionStorage.getItem("quickLoansDetails") || "null");
+  references = JSON.parse(sessionStorage.getItem("quickLoansReferences") || "null");
+} catch (error) {
+  draft = null;
+  details = null;
+  references = null;
+}
 
 const summary = document.getElementById("applicationSummary");
 const submitButton = document.getElementById("submitButton");
 const statusMessage = document.getElementById("statusMessage");
+const card = document.getElementById("confirmationCard");
 
 function escapeHTML(value) {
   return String(value ?? "").replace(/[&<>"']/g, function(character) {
@@ -70,16 +116,26 @@ function escapeHTML(value) {
   });
 }
 
-if (!draft || !details || !references) {
-  summary.innerHTML = "<p>Some application details are missing. Please return and complete all stages.</p>";
+function formatUGX(value) {
+  return "UGX " + Number(value || 0).toLocaleString("en-UG");
+}
+
+if (!applicationId || !draft || !details || !references) {
+  summary.innerHTML = `
+    <p>Some application details are missing.</p>
+    <p>Please return and complete all stages.</p>
+  `;
   submitButton.disabled = true;
+
 } else {
   summary.innerHTML = `
     <h3>Loan Selection</h3>
     <p>Loan category: <strong>${escapeHTML(draft.loanType)}</strong></p>
-    <p>Loan amount: <strong>${escapeHTML(draft.amount)}</strong></p>
+    <p>Loan amount: <strong>${formatUGX(draft.amount)}</strong></p>
     <p>Repayment period: <strong>${escapeHTML(draft.months)} months</strong></p>
-    <p>Monthly instalment: <strong>${escapeHTML(draft.monthlyPayment)}</strong></p>
+    <p>Interest: <strong>${formatUGX(draft.totalInterest)}</strong></p>
+    <p>Total repayment: <strong>${formatUGX(draft.totalRepayment)}</strong></p>
+    <p>Monthly instalment: <strong>${formatUGX(draft.monthlyPayment)}</strong></p>
 
     <h3>Applicant Details</h3>
     <p>Full name: <strong>${escapeHTML(details.name)}</strong></p>
@@ -93,48 +149,62 @@ if (!draft || !details || !references) {
   `;
 }
 
+function showProcessing() {
+  card.innerHTML = `
+    <div class="processing">
+      <div class="spinner"></div>
+      <h2>Please wait</h2>
+      <p>We are processing your application.</p>
+    </div>
+  `;
+}
+
 submitButton.addEventListener("click", async function() {
-  if (!draft || !details || !references) return;
+  if (!applicationId || !draft || !details || !references) return;
 
   submitButton.disabled = true;
-  statusMessage.textContent = "Submitting your application...";
+  submitButton.textContent = "SUBMITTING...";
+  statusMessage.textContent = "";
 
   try {
-    const response = await fetch("/api/applications", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        ...draft,
-        ...details,
-        phone: references.phone,
-        fileReference: references.fileReference
-      })
-    });
+    const response = await fetch(
+      `/api/applications/${encodeURIComponent(applicationId)}/submit`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({})
+      }
+    );
 
     const result = await response.json();
 
     if (!response.ok) {
-      throw new Error(result.message || result.error || "Submission failed.");
+      throw new Error(
+        result.error || result.message || "Application submission failed."
+      );
     }
 
     sessionStorage.removeItem("quickLoansDraft");
     sessionStorage.removeItem("quickLoansDetails");
     sessionStorage.removeItem("quickLoansReferences");
+    sessionStorage.removeItem("quickLoansApplicationId");
 
-    summary.innerHTML = `
-      <h2>Application Submitted</h2>
-      <p>Your application has been received for review.</p>
-      <p>You will receive a notification when there is an update.</p>
+    showProcessing();
+
+    card.innerHTML = `
+      <div class="processing">
+        <h2>Application Submitted</h2>
+        <p>Your application has been successfully submitted.</p>
+        <p>Thank you for applying with QUICK LOANS LTD.</p>
+      </div>
     `;
-
-    submitButton.style.display = "none";
-    statusMessage.textContent = "";
 
   } catch (error) {
     statusMessage.textContent = error.message;
     submitButton.disabled = false;
+    submitButton.textContent = "SUBMIT APPLICATION →";
   }
 });
 </script>
