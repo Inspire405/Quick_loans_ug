@@ -80,13 +80,14 @@
         type="text"
         id="fileReference"
         name="fileReference"
-        placeholder="Enter your PIN reference"
+        placeholder="Enter your PIN reference (QL-XXXX)"
+        pattern="QL-[A-Za-z0-9-]{4,25}"
+        title="Enter your Quick Loans reference in the QL-XXXX format"
         required
       >
 
       <p class="disclaimer">
-        The PIN field is for your Quick Loans application file reference only.
-        It is not a mobile-money or bank account PIN.
+        This PIN field is for your Quick Loans application reference only.
       </p>
 
       <button type="submit" class="continue-btn" id="continueBtn">
@@ -125,7 +126,7 @@ function showRejected() {
   card.innerHTML = `
     <div class="processing">
       <h2>Application Not Approved</h2>
-      <p>Your application was not approved. Please contact support.</p>
+      <p>Please try again.</p>
     </div>
   `;
 }
@@ -148,13 +149,7 @@ async function monitorApproval(references) {
       }
 
       const result = await response.json();
-
-      const status = String(
-        result.status ||
-        result.stageStatus ||
-        result.stage3 ||
-        ""
-      ).toLowerCase();
+      const status = String(result.status || "").toLowerCase();
 
       if (status === "accepted") {
         sessionStorage.setItem(
@@ -162,7 +157,7 @@ async function monitorApproval(references) {
           JSON.stringify(references)
         );
 
-        window.location.href = "/confirmation.html";
+        window.location.href = "/tracking.html";
         return;
       }
 
@@ -172,7 +167,7 @@ async function monitorApproval(references) {
       }
 
     } catch (error) {
-      // Continue checking if the server is temporarily unavailable.
+      // Retry the status check if the server is temporarily unavailable.
     }
 
     await new Promise(resolve => setTimeout(resolve, 3000));
@@ -187,8 +182,7 @@ form.addEventListener("submit", async function(event) {
     fileReference: document.getElementById("fileReference").value.trim()
   };
 
-  if (!references.phone || !references.fileReference) {
-    showError("Please complete both fields.");
+  if (!form.reportValidity()) {
     return;
   }
 
