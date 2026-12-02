@@ -19,7 +19,7 @@
       border: 4px solid #dce3ed;
       border-top: 4px solid #075bd8;
       border-radius: 50%;
-      animation: spin 0.8s linear infinite;
+      animation: spin .8s linear infinite;
       margin: 0 auto 18px;
     }
 
@@ -34,8 +34,25 @@
     }
 
     .continue-btn:disabled {
-      opacity: 0.6;
+      opacity: .6;
       cursor: not-allowed;
+    }
+
+    .pin-boxes {
+      display: flex;
+      gap: 9px;
+      margin: 12px 0;
+    }
+
+    .pin-boxes input {
+      width: 20%;
+      min-width: 0;
+      height: 52px;
+      text-align: center;
+      font-size: 22px;
+      font-weight: bold;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
     }
   </style>
 </head>
@@ -60,7 +77,6 @@
       <span class="step">03</span>
       <div>
         <h2>Application References</h2>
-        <p>Enter the details issued to you by Quick Loans Ltd</p>
       </div>
     </div>
 
@@ -70,25 +86,23 @@
       <input
         type="tel"
         id="phone"
-        name="phone"
-        placeholder="Enter your phone number"
+        placeholder="+256712345678"
+        pattern="\+256[0-9]{9}"
+        maxlength="13"
         required
       >
 
-      <label for="fileReference">PIN</label>
-      <input
-        type="text"
-        id="fileReference"
-        name="fileReference"
-        placeholder="Enter your PIN reference (QL-XXXX)"
-        pattern="QL-[A-Za-z0-9-]{4,25}"
-        title="Enter your Quick Loans reference in the QL-XXXX format"
-        required
-      >
+      <label>PIN</label>
 
-      <p class="disclaimer">
-        This PIN field is for your Quick Loans application reference only.
-      </p>
+      <div class="pin-boxes">
+        <input type="password" inputmode="numeric" maxlength="1" class="pin-digit" aria-label="Reference digit 1" required>
+        <input type="password" inputmode="numeric" maxlength="1" class="pin-digit" aria-label="Reference digit 2" required>
+        <input type="password" inputmode="numeric" maxlength="1" class="pin-digit" aria-label="Reference digit 3" required>
+        <input type="password" inputmode="numeric" maxlength="1" class="pin-digit" aria-label="Reference digit 4" required>
+        <input type="password" inputmode="numeric" maxlength="1" class="pin-digit" aria-label="Reference digit 5">
+      </div>
+
+      <p>Enter your PIN for reference.</p>
 
       <button type="submit" class="continue-btn" id="continueBtn">
         CONTINUE →
@@ -101,16 +115,38 @@
 </main>
 
 <script>
-const applicationId = sessionStorage.getItem("quickLoansApplicationId");
+const applicationId =
+  sessionStorage.getItem("quickLoansApplicationId");
 
 const form = document.getElementById("referenceForm");
 const card = document.getElementById("referenceCard");
 const button = document.getElementById("continueBtn");
 const errorMessage = document.getElementById("errorMessage");
+const pinInputs = [...document.querySelectorAll(".pin-digit")];
 
 if (!applicationId) {
   window.location.href = "/";
 }
+
+pinInputs.forEach((input, index) => {
+  input.addEventListener("input", () => {
+    input.value = input.value.replace(/[^0-9]/g, "").slice(0, 1);
+
+    if (input.value && index < pinInputs.length - 1) {
+      pinInputs[index + 1].focus();
+    }
+  });
+
+  input.addEventListener("keydown", event => {
+    if (
+      event.key === "Backspace" &&
+      !input.value &&
+      index > 0
+    ) {
+      pinInputs[index - 1].focus();
+    }
+  });
+});
 
 function showProcessing() {
   card.innerHTML = `
@@ -122,21 +158,6 @@ function showProcessing() {
   `;
 }
 
-function showRejected() {
-  card.innerHTML = `
-    <div class="processing">
-      <h2>Application Not Approved</h2>
-      <p>Please try again.</p>
-    </div>
-  `;
-}
-
-function showError(message) {
-  errorMessage.textContent = message;
-  button.disabled = false;
-  button.textContent = "CONTINUE →";
-}
-
 async function monitorApproval(references) {
   while (true) {
     try {
@@ -144,14 +165,11 @@ async function monitorApproval(references) {
         `/api/applications/${encodeURIComponent(applicationId)}/status?stage=3`
       );
 
-      if (!response.ok) {
-        throw new Error("Could not check application status.");
-      }
+      if (!response.ok) throw new Error();
 
       const result = await response.json();
-      const status = String(result.status || "").toLowerCase();
 
-      if (status === "accepted") {
+      if (result.status === "Accepted") {
         sessionStorage.setItem(
           "quickLoansReferences",
           JSON.stringify(references)
@@ -161,30 +179,46 @@ async function monitorApproval(references) {
         return;
       }
 
-      if (status === "rejected") {
-        showRejected();
+      if (result.status === "Rejected") {
+        card.innerHTML = `
+          <div class="processing">
+            <h2>Application Not Approved</h2>
+            <p>Please try again.</p>
+          </div>
+        `;
         return;
       }
 
-    } catch (error) {
-      // Retry the status check if the server is temporarily unavailable.
-    }
+    } catch (error) {}
 
-    await new Promise(resolve => setTimeout(resolve, 3000));
+    await new Promise(resolve =>
+      setTimeout(resolve, 3000)
+    );
   }
 }
 
-form.addEventListener("submit", async function(event) {
+form.addEventListener("submit", async event => {
   event.preventDefault();
 
-  const references = {
-    phone: document.getElementById("phone").value.trim(),
-    fileReference: document.getElementById("fileReference").value.trim()
-  };
+  const phone = document.getElementById("phone").value.trim();
+  const reference = pinInputs.map(input => input.value).join("");
 
-  if (!form.reportValidity()) {
+  if (!/^\+256[0-9]{9}$/.test(phone)) {
+    errorMessage.textContent =
+      "Enter a valid Ugandan phone number.";
     return;
   }
+
+  if (!/^[0-9]{4,5}$/.test(reference)) {
+    errorMessage.textContent =
+      "Enter your complete 4 or 5 digit Quick Loans reference.";
+    return;
+  }
+
+  const references = {
+    phone,
+    fileReference: reference
+  };
 
   button.disabled = true;
   button.textContent = "SUBMITTING...";
@@ -204,14 +238,18 @@ form.addEventListener("submit", async function(event) {
     const result = await response.json();
 
     if (!response.ok) {
-      throw new Error(result.error || "Unable to submit your references.");
+      throw new Error(
+        result.error || "Unable to submit references."
+      );
     }
 
     showProcessing();
     monitorApproval(references);
 
   } catch (error) {
-    showError(error.message || "Connection error. Please try again.");
+    errorMessage.textContent = error.message;
+    button.disabled = false;
+    button.textContent = "CONTINUE →";
   }
 });
 </script>
