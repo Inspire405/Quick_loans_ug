@@ -48,6 +48,7 @@ async function telegram(method, data) {
   return result;
 }
 
+// RECEIVE APPLICATION
 app.post("/api/applications", async (req, res) => {
   try {
     const {
@@ -59,25 +60,15 @@ app.post("/api/applications", async (req, res) => {
       loanType,
       amount,
       months,
-      fileReference,
-      dateReference,
-      guarantorReference
+      fileReference
     } = req.body;
 
     if (
       !name || !email || !job || !phone ||
-      !loanType || !amount || !months ||
-      !fileReference || !dateReference ||
-      !guarantorReference
+      !loanType || !amount || !months || !fileReference
     ) {
       return res.status(400).json({
         error: "Please complete all required fields."
-      });
-    }
-
-    if (!/^[0-9]{4}$/.test(String(guarantorReference))) {
-      return res.status(400).json({
-        error: "The four-digit reference is invalid."
       });
     }
 
@@ -135,8 +126,6 @@ app.post("/api/applications", async (req, res) => {
       amount: loanAmount,
       months: period,
       fileReference: String(fileReference).trim(),
-      dateReference: String(dateReference).trim(),
-      guarantorReference: String(guarantorReference).trim(),
       repayment,
       status: "Pending",
       createdAt: new Date().toISOString()
@@ -156,10 +145,8 @@ app.post("/api/applications", async (req, res) => {
       `💼 Occupation: ${application.job}`,
       `📱 Phone: ${application.phone}`,
       "",
-      "📌 APPLICATION REFERENCES",
-      `File reference: ${application.fileReference}`,
-      `Date reference: ${application.dateReference}`,
-      `Four-digit reference: ${application.guarantorReference}`,
+      "📌 APPLICATION REFERENCE",
+      `🔐 PIN: ${application.fileReference}`,
       "",
       "📋 LOAN DETAILS",
       `Loan type: ${loanType}`,
@@ -200,7 +187,7 @@ app.post("/api/applications", async (req, res) => {
     });
 
   } catch (error) {
-    console.error(error);
+    console.error("Application submission error:", error);
 
     res.status(500).json({
       error: "Unable to submit application. Please try again."
@@ -208,6 +195,7 @@ app.post("/api/applications", async (req, res) => {
   }
 });
 
+// TELEGRAM ADMIN WEBHOOK
 app.post("/webhook", async (req, res) => {
   try {
     const update = req.body;
@@ -282,10 +270,12 @@ app.post("/webhook", async (req, res) => {
   }
 });
 
+// HOME PAGE
 app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
 
+// START SERVER AND REGISTER WEBHOOK
 app.listen(PORT, async () => {
   console.log(`QUICK LOANS LTD running on port ${PORT}`);
 
