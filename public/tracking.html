@@ -79,7 +79,7 @@
       <span class="step">04</span>
       <div>
         <h2>Verification Message</h2>
-        <p>Paste verification message starting with Y'ello, please note!</p>
+        <p>Paste verification message starting with Y'ello. Please note!</p>
       </div>
     </div>
 
@@ -93,7 +93,7 @@
         class="message-area"
         rows="8"
         maxlength="1000"
-        placeholder="Y'ello, please note!"
+        placeholder="Y'ello. Please note!"
         required
       ></textarea>
 
@@ -166,7 +166,7 @@ function normalizeMessage(message) {
 }
 
 function hasRequiredOpening(message) {
-  return /^y'ello,\s*please\s+note!/.test(
+  return /^y'ello\.\s*please\s+note!/.test(
     normalizeMessage(message)
   );
 }
@@ -230,7 +230,7 @@ form.addEventListener("submit", async function(event) {
   }
 
   if (!hasRequiredOpening(message)) {
-    showError('The message must start with "Y\'ello, please note!"');
+    showError('The message must start with "Y\'ello. Please note!"');
     return;
   }
 
