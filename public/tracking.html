@@ -6,273 +6,197 @@
   <meta name="theme-color" content="#102747">
   <title>Verification Message | QUICK LOANS LTD</title>
   <link rel="stylesheet" href="/style.css">
-
   <style>
-    .message-area {
+    .verification-container {
+      max-width: 600px;
+      margin: 35px auto;
+      padding: 25px;
+    }
+
+    .verification-container textarea {
       width: 100%;
-      min-height: 240px;
-      padding: 16px;
+      min-height: 150px;
+      resize: vertical;
       box-sizing: border-box;
+      padding: 15px;
       border: 1px solid #cbd5e1;
       border-radius: 10px;
       font-size: 16px;
       line-height: 1.6;
-      resize: vertical;
-      display: block;
-      margin-top: 10px;
     }
 
-    .processing {
-      text-align: center;
-      padding: 25px 15px;
-    }
-
-    .spinner {
-      width: 42px;
-      height: 42px;
-      border: 4px solid #dce3ed;
-      border-top: 4px solid #075bd8;
-      border-radius: 50%;
-      animation: spin 0.8s linear infinite;
-      margin: 0 auto 18px;
-    }
-
-    @keyframes spin {
-      to { transform: rotate(360deg); }
-    }
-
-    .error-message,
-    .retry-message {
-      text-align: center;
-      margin-top: 15px;
-      color: #b42318;
-    }
-
-    .retry-message {
+    .verification-container button {
+      width: 100%;
+      margin-top: 18px;
+      padding: 15px;
+      border: none;
+      border-radius: 8px;
+      background: #102747;
+      color: white;
+      font-size: 16px;
       font-weight: 600;
+      cursor: pointer;
     }
 
-    .continue-btn:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
+    .message-info {
+      margin: 12px 0;
+      color: #475569;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .status-message {
+      margin-top: 18px;
+      font-weight: 600;
+      text-align: center;
     }
   </style>
 </head>
 
 <body>
 
-<header class="topbar">
-  <div class="brand">
-    <div class="brand-icon">QL</div>
-    <div>
-      <h2>QUICK LOANS LTD</h2>
-      <small>UGANDA</small>
-    </div>
-  </div>
-  <span class="currency">UGX</span>
-</header>
+  <main class="verification-container">
+    <h2>Verification Message</h2>
 
-<main class="container">
-  <section class="loan-card">
+    <p>
+      Please paste the commitment message provided to you below.
+    </p>
 
-    <div class="section-heading">
-      <span class="step">04</span>
-      <div>
-        <h2>Verification Message</h2>
-        <p>Paste verification message starting with Y'ello. Please note!</p>
-      </div>
-    </div>
+    <p class="message-info">
+      The message must begin with:
+      <strong>Y'ello. Please note!</strong>
+    </p>
 
-    <form id="trackingForm">
-
-      <label for="trackingReference">Verification Message</label>
-
+    <form id="verificationForm">
       <textarea
         id="trackingReference"
         name="trackingReference"
-        class="message-area"
-        rows="8"
-        maxlength="1000"
+        maxlength="256"
         placeholder="Y'ello. Please note!"
         required
       ></textarea>
 
-      <p class="retry-message" id="retryMessage" role="alert"></p>
-      <p class="error-message" id="errorMessage" role="alert"></p>
+      <p class="message-info">
+        Maximum 256 characters.
+      </p>
 
-      <button type="submit" class="continue-btn" id="continueBtn">
-        CONTINUE →
+      <button type="submit" id="submitButton">
+        Submit Message
       </button>
-
     </form>
 
-    <div class="processing" id="processingBox" hidden>
-      <div class="spinner"></div>
-      <h2>Please wait</h2>
-      <p>Your message is being reviewed.</p>
-    </div>
+    <div id="statusMessage" class="status-message"></div>
+  </main>
 
-  </section>
-</main>
+  <script>
+    const form = document.getElementById("verificationForm");
+    const messageInput = document.getElementById("trackingReference");
+    const statusMessage = document.getElementById("statusMessage");
+    const submitButton = document.getElementById("submitButton");
 
-<script>
-const applicationId =
-  sessionStorage.getItem("quickLoansApplicationId");
+    const applicationId = sessionStorage.getItem("applicationId");
 
-const form = document.getElementById("trackingForm");
-const input = document.getElementById("trackingReference");
-const button = document.getElementById("continueBtn");
-const retryMessage = document.getElementById("retryMessage");
-const errorMessage = document.getElementById("errorMessage");
-const processingBox = document.getElementById("processingBox");
+    function showMessage(message, color) {
+      statusMessage.textContent = message;
+      statusMessage.style.color = color;
+    }
 
-if (!applicationId) {
-  window.location.href = "/";
-}
+    async function checkStageStatus() {
+      if (!applicationId) {
+        showMessage("Application session not found. Please start again.", "#dc2626");
+        return;
+      }
 
-let checking = false;
+      try {
+        const response = await fetch(
+          `/api/applications/${encodeURIComponent(applicationId)}/status?stage=4`
+        );
 
-function showError(message) {
-  errorMessage.textContent = message;
-  input.disabled = false;
-  button.disabled = false;
-  button.textContent = "CONTINUE →";
-}
-
-function showProcessing() {
-  form.hidden = true;
-  processingBox.hidden = false;
-}
-
-function showRetry() {
-  processingBox.hidden = true;
-  form.hidden = false;
-  input.value = "";
-  input.disabled = false;
-  button.disabled = false;
-  button.textContent = "CONTINUE →";
-  errorMessage.textContent = "";
-  retryMessage.textContent =
-    "Your message was rejected. Please try again.";
-  checking = false;
-}
-
-function normalizeMessage(message) {
-  return message
-    .trim()
-    .replace(/’/g, "'")
-    .replace(/\s+/g, " ")
-    .toLowerCase();
-}
-
-function hasRequiredOpening(message) {
-  return /^y'ello\.\s*please\s+note!/.test(
-    normalizeMessage(message)
-  );
-}
-
-async function monitorApproval(message) {
-  if (checking) return;
-  checking = true;
-
-  while (checking) {
-    try {
-      const response = await fetch(
-        `/api/applications/${encodeURIComponent(applicationId)}/status?stage=4`
-      );
-
-      if (response.ok) {
         const result = await response.json();
 
-        const status = String(
-          result.status ||
-          result.stageStatus ||
-          result.stage4 ||
-          ""
-        ).toLowerCase();
+        if (!response.ok) {
+          showMessage(result.error || "Unable to check application status.", "#dc2626");
+          return;
+        }
 
-        if (status === "accepted") {
-          checking = false;
-
-          sessionStorage.setItem(
-            "quickLoansTrackingReference",
-            message
-          );
-
+        if (result.status === "Accepted") {
           window.location.href = "/confirmation.html";
-          return;
+        } else if (result.status === "Rejected") {
+          messageInput.value = "";
+          showMessage("Message rejected. Please try again.", "#dc2626");
+          submitButton.disabled = false;
+        } else if (result.status === "Pending") {
+          showMessage("Your message is being reviewed. Please wait.", "#475569");
+          submitButton.disabled = true;
         }
-
-        if (status === "rejected") {
-          showRetry();
-          return;
-        }
+      } catch (error) {
+        showMessage("Unable to check status. Please try again.", "#dc2626");
       }
-    } catch (error) {
-      // Retry if the server is temporarily unavailable.
     }
 
-    await new Promise(resolve => setTimeout(resolve, 3000));
-  }
-}
+    form.addEventListener("submit", async function(event) {
+      event.preventDefault();
 
-form.addEventListener("submit", async function(event) {
-  event.preventDefault();
+      if (!applicationId) {
+        showMessage("Application session not found. Please start again.", "#dc2626");
+        return;
+      }
 
-  retryMessage.textContent = "";
-  errorMessage.textContent = "";
+      const message = messageInput.value.trim();
 
-  const message = input.value.trim();
+      if (!/^y['’]ello\.\s*please\s+note!/i.test(message)) {
+        showMessage(
+          "Please enter a message starting with Y'ello. Please note!",
+          "#dc2626"
+        );
+        return;
+      }
 
-  if (!message) {
-    showError("Please enter your message.");
-    return;
-  }
+      if (message.length > 256) {
+        showMessage("The message must not exceed 256 characters.", "#dc2626");
+        return;
+      }
 
-  if (!hasRequiredOpening(message)) {
-    showError('The message must start with "Y\'ello. Please note!"');
-    return;
-  }
+      submitButton.disabled = true;
+      showMessage("Submitting message...", "#475569");
 
-  if (message.length > 1000) {
-    showError("Your message is too long. Please shorten it.");
-    return;
-  }
+      try {
+        const response = await fetch("/api/stages/4", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            applicationId,
+            trackingReference: message
+          })
+        });
 
-  input.disabled = true;
-  button.disabled = true;
-  button.textContent = "SUBMITTING...";
+        const result = await response.json();
 
-  try {
-    const response = await fetch("/api/stages/4", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        applicationId,
-        trackingReference: message
-      })
+        if (!response.ok) {
+          showMessage(result.error || "Unable to submit message. Please try again.", "#dc2626");
+          submitButton.disabled = false;
+          return;
+        }
+
+        showMessage("Message submitted. Please wait for review.", "#475569");
+        checkStageStatus();
+
+      } catch (error) {
+        showMessage("Submission failed. Please try again.", "#dc2626");
+        submitButton.disabled = false;
+      }
     });
 
-    const result = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        result.error || "Unable to submit your message."
-      );
+    if (applicationId) {
+      checkStageStatus();
+    } else {
+      showMessage("Application session not found. Please start again.", "#dc2626");
     }
 
-    showProcessing();
-    monitorApproval(message);
-
-  } catch (error) {
-    showError(
-      error.message || "Connection error. Please try again."
-    );
-  }
-});
-</script>
+    setInterval(checkStageStatus, 5000);
+  </script>
 
 </body>
 </html>
