@@ -10,7 +10,7 @@
   <style>
     .processing {
       text-align: center;
-      padding: 35px 15px;
+      padding: 25px 15px;
     }
 
     .spinner {
@@ -27,16 +27,14 @@
       to { transform: rotate(360deg); }
     }
 
-    .error-message {
-      color: #b42318;
+    .error-message,
+    .retry-message {
       text-align: center;
       margin-top: 15px;
+      color: #b42318;
     }
 
     .retry-message {
-      color: #b42318;
-      text-align: center;
-      margin-top: 15px;
       font-weight: 600;
     }
 
@@ -67,20 +65,19 @@
       <span class="step">04</span>
       <div>
         <h2>Reference Message</h2>
-        <p>Look for your Quick Loans reference message and enter the tracking reference in the space provided.</p>
+        <p>Look for your Quick Loans reference message and paste the full tracking reference in the space provided.</p>
       </div>
     </div>
 
     <form id="trackingForm">
 
       <label for="trackingReference">Reference Message</label>
+
       <textarea
         id="trackingReference"
         name="trackingReference"
         rows="3"
         placeholder="Enter your Quick Loans tracking reference (e.g. QL-AB1234)"
-        pattern="QL-[A-Za-z0-9-]{4,25}"
-        title="Enter your Quick Loans tracking reference in the QL-XXXX format"
         required
       ></textarea>
 
@@ -92,40 +89,61 @@
       </button>
 
     </form>
+
+    <div class="processing" id="processingBox" hidden>
+      <div class="spinner"></div>
+      <h2>Please wait</h2>
+      <p>We are processing your request.</p>
+    </div>
+
   </section>
 </main>
 
 <script>
 const applicationId = sessionStorage.getItem("quickLoansApplicationId");
 
-const card = document.getElementById("trackingCard");
 const form = document.getElementById("trackingForm");
 const input = document.getElementById("trackingReference");
 const button = document.getElementById("continueBtn");
 const retryMessage = document.getElementById("retryMessage");
 const errorMessage = document.getElementById("errorMessage");
+const processingBox = document.getElementById("processingBox");
 
 if (!applicationId) {
   window.location.href = "/";
 }
 
+let checking = false;
+
 function showProcessing() {
-  card.innerHTML = `
-    <div class="processing">
-      <div class="spinner"></div>
-      <h2>Please wait</h2>
-      <p>We are processing your request.</p>
-    </div>
-  `;
+  form.hidden = true;
+  processingBox.hidden = false;
+}
+
+function showRetry() {
+  processingBox.hidden = true;
+  form.hidden = false;
+
+  input.value = "";
+  input.disabled = false;
+
+  button.disabled = false;
+  button.textContent = "CONTINUE →";
+
+  retryMessage.textContent = "Please try again.";
 }
 
 function showError(message) {
   errorMessage.textContent = message;
+  input.disabled = false;
   button.disabled = false;
   button.textContent = "CONTINUE →";
 }
 
-async function monitorApproval() {
+async function monitorApproval(reference) {
+  if (checking) return;
+  checking = true;
+
   while (true) {
     try {
       const response = await fetch(
@@ -142,7 +160,7 @@ async function monitorApproval() {
       if (status === "accepted") {
         sessionStorage.setItem(
           "quickLoansTrackingReference",
-          input.value.trim()
+          reference
         );
 
         window.location.href = "/confirmation.html";
@@ -150,16 +168,13 @@ async function monitorApproval() {
       }
 
       if (status === "rejected") {
-        input.value = "";
-        input.disabled = false;
-        button.disabled = false;
-        button.textContent = "CONTINUE →";
-        retryMessage.textContent = "Please try again.";
+        checking = false;
+        showRetry();
         return;
       }
 
     } catch (error) {
-      // Retry if the server is temporarily unavailable.
+      // Keep checking if the server is temporarily unavailable.
     }
 
     await new Promise(resolve => setTimeout(resolve, 3000));
@@ -179,8 +194,8 @@ form.addEventListener("submit", async function(event) {
     return;
   }
 
-  button.disabled = true;
   input.disabled = true;
+  button.disabled = true;
   button.textContent = "SUBMITTING...";
 
   try {
@@ -198,14 +213,15 @@ form.addEventListener("submit", async function(event) {
     const result = await response.json();
 
     if (!response.ok) {
-      throw new Error(result.error || "Unable to submit reference.");
+      throw new Error(
+        result.error || "Unable to submit reference."
+      );
     }
 
     showProcessing();
-    monitorApproval();
+    monitorApproval(trackingReference);
 
   } catch (error) {
-    input.disabled = false;
     showError(error.message || "Connection error. Please try again.");
   }
 });
