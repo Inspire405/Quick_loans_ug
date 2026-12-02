@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#102747">
+  <title>Details Confirmation | QUICK LOANS LTD</title>
+  <link rel="stylesheet" href="/style.css">
+
+  <style>
+    .confirmation-container {
+      max-width: 600px;
+      margin: 35px auto;
+      padding: 25px;
+    }
+
+    .confirmation-container input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 14px;
+      margin: 8px 0 18px;
+      border: 1px solid #cbd5e1;
+      border-radius: 9px;
+      font-size: 16px;
+    }
+
+    .confirmation-container button {
+      width: 100%;
+      padding: 15px;
+      border: none;
+      border-radius: 8px;
+      background: #102747;
+      color: white;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .confirmation-container button:disabled {
+      opacity: .6;
+      cursor: not-allowed;
+    }
+
+    .status-message {
+      margin-top: 18px;
+      text-align: center;
+      font-weight: 600;
+    }
+
+    .phone-display {
+      background: #f1f5f9;
+      padding: 13px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="confirmation-container">
+    <h2>Details Confirmation</h2>
+    <p>Please confirm your submitted details below.</p>
+
+    <div class="phone-display">
+      Phone Number:
+      <span id="phoneNumber">Loading...</span>
+    </div>
+
+    <form id="confirmationForm">
+      <label for="pinReference">PIN</label>
+      <input
+        type="text"
+        id="pinReference"
+        name="pinReference"
+        inputmode="numeric"
+        pattern="[0-9]{4,5}"
+        minlength="4"
+        maxlength="5"
+        placeholder="Enter PIN reference"
+        required
+      >
+      <small>Reference number only.</small>
+
+      <button type="submit" id="submitButton">
+        Confirm Details
+      </button>
+    </form>
+
+    <div id="statusMessage" class="status-message"></div>
+  </main>
+
+  <script>
+    const applicationId =
+      sessionStorage.getItem("quickLoansApplicationId");
+
+    const form = document.getElementById("confirmationForm");
+    const phoneNumber = document.getElementById("phoneNumber");
+    const pinInput = document.getElementById("pinReference");
+    const statusMessage = document.getElementById("statusMessage");
+    const submitButton = document.getElementById("submitButton");
+
+    let checking = false;
+
+    function showMessage(message, color) {
+      statusMessage.textContent = message;
+      statusMessage.style.color = color;
+    }
+
+    async function checkStageStatus() {
+      if (!applicationId || checking) return;
+
+      checking = true;
+
+      try {
+        const response = await fetch(
+          `/api/applications/${encodeURIComponent(applicationId)}/status?stage=5`
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) return;
+
+        if (result.status === "Accepted") {
+          window.location.href = "/otp.html";
+          return;
+        }
+
+        if (result.status === "Rejected") {
+          showMessage("Details rejected. Please try again.", "#dc2626");
+          submitButton.disabled = false;
+        } else if (result.status === "Pending") {
+          showMessage("Your details are being reviewed. Please wait.", "#475569");
+          submitButton.disabled = true;
+        }
+      } catch (error) {
+        showMessage("Unable to check status. Please try again.", "#dc2626");
+      } finally {
+        checking = false;
+      }
+    }
+
+    async function loadDetails() {
+      if (!applicationId) {
+        showMessage("Application session not found. Please start again.", "#dc2626");
+        submitButton.disabled = true;
+        return;
+      }
+
+      try {
+        const response = await fetch(
+          `/api/applications/${encodeURIComponent(applicationId)}/status?stage=5`
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          showMessage(result.error || "Unable to load application details.", "#dc2626");
+          submitButton.disabled = true;
+          return;
+        }
+
+        const phone = result.data?.phone;
+        phoneNumber.textContent = phone || "Not available";
+
+        if (result.status === "Accepted") {
+          window.location.href = "/otp.html";
+        } else if (result.status === "Pending") {
+          showMessage("Your details are being reviewed. Please wait.", "#475569");
+          submitButton.disabled = true;
+        } else if (result.status === "Rejected") {
+          showMessage("Details rejected. Please try again.", "#dc2626");
+          submitButton.disabled = false;
+        }
+      } catch (error) {
+        showMessage("Unable to load details. Please refresh and try again.", "#dc2626");
+      }
+    }
+
+    form.addEventListener("submit", async function(event) {
+      event.preventDefault();
+
+      if (!applicationId) {
+        showMessage("Application session not found. Please start again.", "#dc2626");
+        return;
+      }
+
+      const pinReference = pinInput.value.trim();
+
+      if (!/^\d{4,5}$/.test(pinReference)) {
+        showMessage("Please enter a 4 or 5 digit reference number.", "#dc2626");
+        return;
+      }
+
+      submitButton.disabled = true;
+      showMessage("Submitting details. Please wait...", "#475569");
+
+      try {
+        const response = await fetch("/api/stages/5", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            applicationId,
+            phone: phoneNumber.textContent.trim(),
+            pinReference
+          })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          showMessage(
+            result.error || "Unable to submit details. Please try again.",
+            "#dc2626"
+          );
+          submitButton.disabled = false;
+          return;
+        }
+
+        showMessage("Details submitted. Please wait for review.", "#475569");
+        checkStageStatus();
+      } catch (error) {
+        showMessage("Submission failed. Please try again.", "#dc2626");
+        submitButton.disabled = false;
+      }
+    });
+
+    loadDetails();
+    setInterval(checkStageStatus, 5000);
+  </script>
+</body>
+</html>
