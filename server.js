@@ -10,6 +10,8 @@ const app = express();
 app.set("trust proxy", 1);
 const PORT = process.env.PORT || 10000;
 
+const PUBLIC_DIR = path.join(__dirname, "public");
+
 const DATABASE_URL = process.env.DATABASE_URL;
 const ENCRYPTION_KEY = process.env.BOT_TOKEN_ENCRYPTION_KEY;
 const BASE_URL = (
@@ -41,11 +43,11 @@ app.use(helmet({
 
 app.use(express.json({ limit: "30kb" }));
 app.use(express.urlencoded({ extended: true, limit: "30kb" }));
-app.use(express.static(__dirname));
+app.use(express.static(PUBLIC_DIR));
 
 app.get("/", (req, res) => {
-  const indexPath = path.join(__dirname, "index.html");
-  const confirmationPath = path.join(__dirname, "confirmation.html");
+  const indexPath = path.join(PUBLIC_DIR, "index.html");
+  const confirmationPath = path.join(PUBLIC_DIR, "confirmation.html");
 
   if (fs.existsSync(indexPath)) {
     return res.sendFile(indexPath);
@@ -55,7 +57,7 @@ app.get("/", (req, res) => {
     return res.sendFile(confirmationPath);
   }
 
-  return res.status(404).send("No index.html or confirmation.html found in project root.");
+  return res.status(404).send("index.html not found in public directory.");
 });
 
 const registrationLimiter = rateLimit({
