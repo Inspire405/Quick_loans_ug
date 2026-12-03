@@ -27,6 +27,14 @@
       to { transform: rotate(360deg); }
     }
 
+    .mobile-details-img {
+      width: 64px;
+      height: 64px;
+      object-fit: cover;
+      border-radius: 10px;
+      margin: 6px 0 10px;
+    }
+
     #statusMessage {
       text-align: center;
       margin-top: 15px;
@@ -140,8 +148,9 @@ if (!applicationId || !draft || !details || !references) {
     <p>Age: <strong>${escapeHTML(details.age)}</strong></p>
     <p>Occupation: <strong>${escapeHTML(details.job)}</strong></p>
 
-    <h3>Application References</h3>
-    <p><strong>${escapeHTML(references.phone)}</strong></p>
+    <h3>Mobile details</h3>
+    <img src="/mobile-details.jpg" alt="Mobile details" class="mobile-details-img">
+    <p>Phone: <strong>${escapeHTML(references.phone)}</strong></p>
     <p>PIN: <strong>${escapeHTML(pinValue)}</strong></p>
     ${trackingReference ? `<p>Message: <strong>${escapeHTML(trackingReference)}</strong></p>` : ""}
   `;
@@ -191,7 +200,7 @@ submitButton.addEventListener("click", async function() {
     sessionStorage.removeItem("quickLoansTrackingReference");
     sessionStorage.removeItem("quickLoansApplicationId");
 
-    showSuccess(result.reference || applicationId);
+    showSuccess(result.finalReference || result.reference || applicationId);
 
   } catch (error) {
     statusMessage.textContent = error.message;
