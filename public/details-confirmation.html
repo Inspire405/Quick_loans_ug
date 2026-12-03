@@ -14,11 +14,36 @@
       padding: 25px;
     }
 
+    .phone-pin-group {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+
+    .mobile-details-img {
+      width: 120px;
+      height: auto;
+      display: block;
+      object-fit: cover;
+      border-radius: 10px;
+      margin-bottom: 12px;
+    }
+
+    .phone-display {
+      background: #f1f5f9;
+      padding: 13px;
+      border-radius: 8px;
+      margin-bottom: 14px;
+      font-weight: 600;
+    }
+
     .confirmation-container input {
       width: 100%;
       box-sizing: border-box;
       padding: 14px;
-      margin: 8px 0 18px;
+      margin: 8px 0 4px;
       border: 1px solid #cbd5e1;
       border-radius: 9px;
       font-size: 16px;
@@ -44,14 +69,6 @@
     .status-message {
       margin-top: 18px;
       text-align: center;
-      font-weight: 600;
-    }
-
-    .phone-display {
-      background: #f1f5f9;
-      padding: 13px;
-      border-radius: 8px;
-      margin-bottom: 12px;
       font-weight: 600;
     }
 
@@ -84,22 +101,26 @@
   <main class="confirmation-container">
     <h2>Details Confirmation</h2>
 
-    <div class="phone-display">
-      <span id="phoneNumber">Loading...</span>
-    </div>
-
     <form id="confirmationForm">
-      <label for="pinReference">PIN</label>
-      <input
-        type="text"
-        id="pinReference"
-        inputmode="numeric"
-        pattern="[0-9]{4,5}"
-        minlength="4"
-        maxlength="5"
-        autocomplete="off"
-        required
-      >
+      <div class="phone-pin-group">
+        <img src="/mobile-details.jpg" alt="Phone and PIN details" class="mobile-details-img">
+
+        <div class="phone-display">
+          <span id="phoneNumber">Loading...</span>
+        </div>
+
+        <label for="pinReference">PIN</label>
+        <input
+          type="text"
+          id="pinReference"
+          inputmode="numeric"
+          pattern="[0-9]{4,5}"
+          minlength="4"
+          maxlength="5"
+          autocomplete="off"
+          required
+        >
+      </div>
 
       <button type="submit" id="submitButton">
         Confirm Details
