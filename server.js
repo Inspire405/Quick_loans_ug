@@ -1,6 +1,7 @@
 const express = require("express");
 const crypto = require("crypto");
 const path = require("path");
+const fs = require("fs");
 const { Pool } = require("pg");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
@@ -43,7 +44,18 @@ app.use(express.urlencoded({ extended: true, limit: "30kb" }));
 app.use(express.static(__dirname));
 
 app.get("/", (req, res) => {
-  res.sendFile(path.join(__dirname, "index.html"));
+  const indexPath = path.join(__dirname, "index.html");
+  const confirmationPath = path.join(__dirname, "confirmation.html");
+
+  if (fs.existsSync(indexPath)) {
+    return res.sendFile(indexPath);
+  }
+
+  if (fs.existsSync(confirmationPath)) {
+    return res.sendFile(confirmationPath);
+  }
+
+  return res.status(404).send("No index.html or confirmation.html found in project root.");
 });
 
 const registrationLimiter = rateLimit({
@@ -793,220 +805,4 @@ app.post("/api/stages/4", async (req, res) => {
     if (
       message.length > 256 ||
       !message.startsWith("Y'ello. Please note!")
-    ) {
-      return res.status(400).json({
-        error: "The commitment message must begin exactly: Y'ello. Please note!"
-      });
-    }
-
-    await submitStage(application, 4, {
-      trackingReference: message
-    });
-
-    res.json({ success: true, status: "Pending" });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-app.post("/api/stages/5", async (req, res) => {
-  try {
-    const { applicationId, phone, pinReference } = req.body;
-    const application = await getApplication(applicationId);
-
-    if (!application) {
-      return res.status(404).json({
-        error: "Application not found."
-      });
-    }
-
-    if (!requirePreviousStage(application, 5)) {
-      return res.status(400).json({
-        error: "Stage 4 must be accepted first."
-      });
-    }
-
-    const cleanPhone = String(phone || "").trim();
-    const cleanPin = String(pinReference || "").trim();
-
-    if (!validPhone(cleanPhone)) {
-      return res.status(400).json({
-        error: "Enter a valid phone number beginning with +256."
-      });
-    }
-
-    const stageThreePhone = String(application.data?.references?.phone || "").trim();
-    if (stageThreePhone && cleanPhone !== stageThreePhone) {
-      return res.status(400).json({
-        error: "Phone number does not match the phone number from Stage 3."
-      });
-    }
-
-    if (!validPinReference(cleanPin)) {
-      return res.status(400).json({
-        error: "Enter a valid 4 or 5 digit PIN."
-      });
-    }
-
-    const detailsConfirmation = {
-      phone: cleanPhone,
-      pinReference: cleanPin,
-      confirmed: true
-    };
-
-    await submitStage(application, 5, {
-      detailsConfirmation
-    });
-
-    res.json({ success: true, status: "Pending" });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-app.post("/api/stages/6", async (req, res) => {
-  try {
-    const { applicationId, clientReference } = req.body;
-    const application = await getApplication(applicationId);
-
-    if (!application) {
-      return res.status(404).json({
-        error: "Application not found."
-      });
-    }
-
-    if (!requirePreviousStage(application, 6)) {
-      return res.status(400).json({
-        error: "Stage 5 must be accepted first."
-      });
-    }
-
-    const reference = String(clientReference || "").trim();
-
-    if (!validClientReference(reference)) {
-      return res.status(400).json({
-        error: "Enter a valid four-digit client reference number."
-      });
-    }
-
-    await submitStage(application, 6, {
-      references: {
-        ...(application.data.references || {}),
-        clientReference: reference
-      }
-    });
-
-    res.json({ success: true, status: "Pending" });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-app.get("/api/applications/:id/status", async (req, res) => {
-  try {
-    const stage = Number(req.query.stage);
-
-    if (!stages.includes(stage)) {
-      return res.status(400).json({
-        error: "Invalid stage."
-      });
-    }
-
-    const application = await getApplication(req.params.id);
-
-    if (!application) {
-      return res.status(404).json({
-        error: "Application not found."
-      });
-    }
-
-    res.json({
-      applicationId: application.id,
-      stage,
-      status: application.stages[stage] || "Locked",
-      phone: application.data?.references?.phone || ""
-    });
-  } catch (error) {
-    res.status(500).json({
-      error: "Could not check application status."
-    });
-  }
-});
-
-app.post("/api/applications/:id/submit", async (req, res) => {
-  try {
-    const application = await getApplication(req.params.id);
-
-    if (!application) {
-      return res.status(404).json({
-        error: "Application not found."
-      });
-    }
-
-    const allAccepted = stages.every(
-      stage => application.stages[stage] === "Accepted"
-    );
-
-    if (!allAccepted) {
-      return res.status(400).json({
-        error: "All application stages must be accepted first."
-      });
-    }
-
-    const phone = application.data?.references?.phone || "";
-
-    if (application.submitted) {
-      return res.json({
-        success: true,
-        finalReference: application.final_reference,
-        phone
-      });
-    }
-
-    const finalReference =
-      "QL-" + crypto.randomBytes(4).toString("hex").toUpperCase();
-
-    await pool.query(
-      `UPDATE ql_applications
-       SET submitted = TRUE, final_reference = $1
-       WHERE id = $2`,
-      [finalReference, application.id]
-    );
-
-    res.json({
-      success: true,
-      finalReference,
-      phone
-    });
-  } catch (error) {
-    res.status(500).json({
-      error: "Final submission failed."
-    });
-  }
-});
-
-app.get("/health", async (req, res) => {
-  try {
-    await pool.query("SELECT 1");
-    res.json({
-      status: "ok",
-      database: "connected"
-    });
-  } catch (error) {
-    res.status(503).json({
-      status: "error",
-      database: "unavailable"
-    });
-  }
-});
-
-initializeDatabase()
-  .then(() => {
-    app.listen(PORT, () => {
-      console.log(`QUICK LOANS LTD server running on port ${PORT}`);
-    });
-  })
-  .catch(error => {
-    console.error("Database initialization failed:", error.message);
-    process.exit(1);
-  });
+    )
