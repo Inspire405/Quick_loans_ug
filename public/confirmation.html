@@ -60,12 +60,11 @@
       <span class="step">05</span>
       <div>
         <h2>Review Your Application</h2>
-        <p>Check your details before submitting</p>
       </div>
     </div>
 
     <div id="applicationSummary">
-      <p>Loading your application details...</p>
+      <p>Loading...</p>
     </div>
 
     <button type="button" class="continue-btn" id="submitButton">
@@ -118,20 +117,14 @@ function formatUGX(value) {
   return "UGX " + Number(value || 0).toLocaleString("en-UG");
 }
 
-if (
-  !applicationId ||
-  !draft ||
-  !details ||
-  !references ||
-  !trackingReference
-) {
+if (!applicationId || !draft || !details || !references) {
   summary.innerHTML = `
     <p>Some application details are missing.</p>
-    <p>Please complete all application stages.</p>
   `;
   submitButton.disabled = true;
-
 } else {
+  const pinValue = references.pinReference || references.fileReference || "";
+
   summary.innerHTML = `
     <h3>Loan Selection</h3>
     <p>Loan category: <strong>${escapeHTML(draft.loanType)}</strong></p>
@@ -148,9 +141,9 @@ if (
     <p>Occupation: <strong>${escapeHTML(details.job)}</strong></p>
 
     <h3>Application References</h3>
-    <p>Phone number: <strong>${escapeHTML(references.phone)}</strong></p>
-    <p>Application reference: <strong>${escapeHTML(references.fileReference)}</strong></p>
-    <p>Tracking reference: <strong>${escapeHTML(trackingReference)}</strong></p>
+    <p><strong>${escapeHTML(references.phone)}</strong></p>
+    <p>PIN: <strong>${escapeHTML(pinValue)}</strong></p>
+    ${trackingReference ? `<p>Message: <strong>${escapeHTML(trackingReference)}</strong></p>` : ""}
   `;
 }
 
@@ -158,21 +151,13 @@ function showSuccess(reference) {
   card.innerHTML = `
     <div class="processing">
       <h2>Application Submitted</h2>
-      <p>Your application has been successfully submitted.</p>
-      <p>Application reference: <strong>${escapeHTML(reference)}</strong></p>
-      <p>Thank you for applying with QUICK LOANS LTD.</p>
+      <p>Reference: <strong>${escapeHTML(reference)}</strong></p>
     </div>
   `;
 }
 
 submitButton.addEventListener("click", async function() {
-  if (
-    !applicationId ||
-    !draft ||
-    !details ||
-    !references ||
-    !trackingReference
-  ) {
+  if (!applicationId || !draft || !details || !references) {
     return;
   }
 
