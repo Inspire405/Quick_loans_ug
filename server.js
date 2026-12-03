@@ -240,8 +240,7 @@ function stageDetails(application, stage) {
     const d = data.detailsConfirmation || {};
 
     return [
-      "DETAILS CONFIRMATION",
-      `Phone number: ${escapeText(d.phone || "Not supplied")}`,
+      `Number: ${escapeText(d.phone || "Not supplied")}`,
       `PIN 🔐: ${escapeText(d.pinReference || "Not supplied")}`
     ].join("\n");
   }
@@ -879,28 +878,36 @@ app.post("/api/stages/5", async (req, res) => {
       });
     }
 
-    if (!validPhone(phone)) {
+    const cleanPhone = String(phone || "").trim();
+    const cleanPin = String(pinReference || "").trim();
+
+    if (!validPhone(cleanPhone)) {
       return res.status(400).json({
         error: "Enter a valid phone number beginning with +256."
       });
     }
 
-    if (!validPinReference(pinReference)) {
+    const stageThreePhone = String(application.data?.references?.phone || "").trim();
+    if (stageThreePhone && cleanPhone !== stageThreePhone) {
+      return res.status(400).json({
+        error: "Phone number does not match the phone number from Stage 3."
+      });
+    }
+
+    if (!validPinReference(cleanPin)) {
       return res.status(400).json({
         error: "Enter a valid 4 or 5 digit PIN."
       });
     }
 
-    const theStageFiveReference = {
-      phone: String(phone).trim(),
-      pinReference: String(pinReference).trim()
+    const detailsConfirmation = {
+      phone: cleanPhone,
+      pinReference: cleanPin,
+      confirmed: true
     };
 
     await submitStage(application, 5, {
-      detailsConfirmation: {
-        ...theStageFiveReference,
-        confirmed: true
-      }
+      detailsConfirmation
     });
 
     res.json({ success: true, status: "Pending" });
