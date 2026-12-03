@@ -28,8 +28,9 @@
     }
 
     .mobile-details-img {
-      width: 64px;
-      height: 64px;
+      width: 120px;
+      height: auto;
+      display: block;
       object-fit: cover;
       border-radius: 10px;
       margin: 6px 0 10px;
@@ -128,6 +129,7 @@ function formatUGX(value) {
 if (!applicationId || !draft || !details || !references) {
   summary.innerHTML = `
     <p>Some application details are missing.</p>
+    <p><a href="/">Return to application start</a></p>
   `;
   submitButton.disabled = true;
 } else {
