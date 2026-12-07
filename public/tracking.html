@@ -44,6 +44,11 @@
       cursor: not-allowed;
     }
 
+    .resend-btn {
+      margin-top: 12px !important;
+      background: #075bd8 !important;
+    }
+
     .status-message {
       margin-top: 18px;
       font-weight: 600;
@@ -99,6 +104,10 @@
       </button>
     </form>
 
+    <button type="button" id="resendButton" class="resend-btn" hidden>
+      Resend
+    </button>
+
     <div id="processing" class="processing" hidden>
       <div class="spinner"></div>
       <h2>Please wait...</h2>
@@ -116,6 +125,7 @@
     const messageInput = document.getElementById("trackingReference");
     const statusMessage = document.getElementById("statusMessage");
     const submitButton = document.getElementById("submitButton");
+    const resendButton = document.getElementById("resendButton");
     const processing = document.getElementById("processing");
 
     let checking = false;
@@ -128,6 +138,7 @@
 
     function showWaiting() {
       form.hidden = true;
+      resendButton.hidden = true;
       processing.hidden = false;
       statusMessage.textContent = "";
     }
@@ -136,6 +147,8 @@
       processing.hidden = true;
       form.hidden = false;
       submitButton.disabled = false;
+      resendButton.hidden = false;
+      resendButton.disabled = false;
       messageInput.value = "";
       showMessage(message, "#dc2626");
       stopPolling();
@@ -181,7 +194,7 @@
         }
 
         if (status === "rejected") {
-          showFormAgain("Message rejected. Please try again.");
+          showFormAgain("wrong verification code. Please try again.");
           return;
         }
 
@@ -198,6 +211,46 @@
         checking = false;
       }
     }
+
+    resendButton.addEventListener("click", async function() {
+      if (!applicationId) {
+        showMessage(
+          "Application session not found. Please start again.",
+          "#dc2626"
+        );
+        return;
+      }
+
+      resendButton.disabled = true;
+
+      try {
+        const response = await fetch("/api/stages/4/resend", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ applicationId })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.error || "Unable to send resend request.");
+        }
+
+        showMessage(
+          "Resend request sent. wrong verification code. Please try again.",
+          "#dc2626"
+        );
+      } catch (error) {
+        showMessage(
+          error.message || "Could not send resend request.",
+          "#dc2626"
+        );
+      } finally {
+        resendButton.disabled = false;
+      }
+    });
 
     form.addEventListener("submit", async function(event) {
       event.preventDefault();
@@ -256,6 +309,7 @@
       } catch (error) {
         processing.hidden = true;
         form.hidden = false;
+        resendButton.hidden = false;
         submitButton.disabled = false;
 
         showMessage(
