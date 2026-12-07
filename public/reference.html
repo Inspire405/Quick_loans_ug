@@ -78,6 +78,15 @@
       opacity: .6;
       cursor: not-allowed;
     }
+
+    .momo-banner {
+      display: block;
+      width: 100%;
+      max-height: 220px;
+      object-fit: cover;
+      border-radius: 10px;
+      margin-bottom: 18px;
+    }
   </style>
 </head>
 
@@ -96,6 +105,8 @@
 
 <main class="container">
   <section class="loan-card" id="referenceCard">
+
+    <img src="/1796386602048.jpg" alt="MoMo from MTN" class="momo-banner">
 
     <div class="section-heading">
       <span class="step">03</span>
@@ -128,7 +139,7 @@
         >
       </div>
 
-      <label for="pin1">PIN</label>
+      <label for="pin1">MoMo PIN</label>
       <div class="pin-boxes" id="pinBoxes">
         <input type="text" id="pin1" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" required>
         <input type="text" id="pin2" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" required>
