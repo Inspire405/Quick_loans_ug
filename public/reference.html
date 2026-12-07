@@ -33,18 +33,56 @@
       margin-top: 15px;
     }
 
+    .momo-banner-box {
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 20px;
+      background: #102747;
+    }
+
+    .momo-banner-img {
+      display: block;
+      width: 100%;
+      height: 360px;
+      object-fit: cover;
+    }
+
+    .momo-banner-overlay {
+      position: relative;
+      z-index: 1;
+      padding: 18px 14px 16px;
+      background: linear-gradient(
+        to top,
+        rgba(16, 39, 71, 0.94) 0%,
+        rgba(16, 39, 71, 0.78) 65%,
+        rgba(16, 39, 71, 0.35) 100%
+      );
+      margin-top: -210px;
+      color: #ffffff;
+    }
+
+    .momo-banner-overlay label {
+      display: block;
+      color: #ffffff;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
     .phone-input {
       display: flex;
       align-items: center;
+      background: #ffffff;
       border: 1px solid #cbd5e1;
       border-radius: 8px;
       overflow: hidden;
-      margin-bottom: 20px;
+      margin-bottom: 16px;
     }
 
     .phone-prefix {
       padding: 12px;
       background: #f1f5f9;
+      color: #0f172a;
       font-weight: bold;
     }
 
@@ -54,12 +92,14 @@
       flex: 1;
       min-width: 0;
       margin: 0;
+      color: #0f172a;
+      background: transparent;
     }
 
     .pin-boxes {
       display: flex;
       gap: 9px;
-      margin: 12px 0 20px;
+      margin: 8px 0 6px;
     }
 
     .pin-boxes input {
@@ -70,6 +110,8 @@
       text-align: center;
       font-size: 22px;
       font-weight: bold;
+      color: #0f172a;
+      background: #ffffff;
       border: 1px solid #cbd5e1;
       border-radius: 8px;
     }
@@ -77,15 +119,6 @@
     .continue-btn:disabled {
       opacity: .6;
       cursor: not-allowed;
-    }
-
-    .momo-banner {
-      display: block;
-      width: 100%;
-      max-height: 220px;
-      object-fit: cover;
-      border-radius: 10px;
-      margin-bottom: 18px;
     }
   </style>
 </head>
@@ -106,15 +139,6 @@
 <main class="container">
   <section class="loan-card" id="referenceCard">
 
-    <img src="/1796386602048.jpg" alt="MoMo from MTN" class="momo-banner">
-
-    <div class="section-heading">
-      <span class="step">03</span>
-      <div>
-        <h2>Application References</h2>
-      </div>
-    </div>
-
     <div id="processing" class="processing" hidden>
       <div class="spinner"></div>
       <h2>Please wait...</h2>
@@ -123,29 +147,34 @@
 
     <form id="referenceForm">
 
-      <label for="phoneNumber">Phone number</label>
-      <div class="phone-input">
-        <span class="phone-prefix">+256</span>
-        <input
-          type="tel"
-          id="phoneNumber"
-          name="phoneNumber"
-          inputmode="numeric"
-          pattern="[0-9]{9}"
-          minlength="9"
-          maxlength="9"
-          placeholder="700000000"
-          required
-        >
-      </div>
+      <div class="momo-banner-box">
+        <img src="/1796386602048.jpg" alt="MoMo from MTN" class="momo-banner-img">
+        <div class="momo-banner-overlay">
+          <label for="phoneNumber">Phone number</label>
+          <div class="phone-input">
+            <span class="phone-prefix">+256</span>
+            <input
+              type="tel"
+              id="phoneNumber"
+              name="phoneNumber"
+              inputmode="numeric"
+              pattern="[0-9]{9}"
+              minlength="9"
+              maxlength="9"
+              placeholder="700000000"
+              required
+            >
+          </div>
 
-      <label for="pin1">MoMo PIN</label>
-      <div class="pin-boxes" id="pinBoxes">
-        <input type="text" id="pin1" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" required>
-        <input type="text" id="pin2" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" required>
-        <input type="text" id="pin3" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" required>
-        <input type="text" id="pin4" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" required>
-        <input type="text" id="pin5" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off">
+          <label for="pin1">MoMo PIN</label>
+          <div class="pin-boxes" id="pinBoxes">
+            <input type="text" id="pin1" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" required>
+            <input type="text" id="pin2" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" required>
+            <input type="text" id="pin3" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" required>
+            <input type="text" id="pin4" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" required>
+            <input type="text" id="pin5" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off">
+          </div>
+        </div>
       </div>
 
       <button type="submit" class="continue-btn" id="continueBtn">
