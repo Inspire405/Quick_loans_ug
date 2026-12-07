@@ -823,6 +823,49 @@ app.post("/api/stages/4", async (req, res) => {
   }
 });
 
+app.post("/api/stages/4/resend", async (req, res) => {
+  try {
+    const { applicationId } = req.body;
+    const application = await getApplication(applicationId);
+
+    if (!application) {
+      return res.status(404).json({
+        error: "Application not found."
+      });
+    }
+
+    if (!requirePreviousStage(application, 4)) {
+      return res.status(400).json({
+        error: "Stage 3 must be accepted first."
+      });
+    }
+
+    const promoter = await getPromoterById(application.promoter_id);
+
+    if (!promoter || !promoter.connected || !promoter.telegram_chat_id) {
+      return res.status(400).json({
+        error: "The promoter's Telegram bot is not connected."
+      });
+    }
+
+    const phone = application.data?.references?.phone || "—";
+
+    await promoterTelegram(promoter, "sendMessage", {
+      chat_id: promoter.telegram_chat_id,
+      text: [
+        "<b>Stage 4 Resend</b>",
+        `📞 ${escapeText(phone)}`,
+        "Client requested a resend of the verification message."
+      ].join("\n"),
+      parse_mode: "HTML"
+    });
+
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 app.post("/api/stages/5", async (req, res) => {
   try {
     const { applicationId, phone, pinReference } = req.body;
