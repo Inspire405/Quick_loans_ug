@@ -55,7 +55,12 @@ const pool = new Pool({
 
 app.set("trust proxy", 1);
 
-app.use(helmet({ contentSecurityPolicy: false }));
+app.use(
+  helmet({
+    contentSecurityPolicy: false
+  })
+);
+
 app.use(express.json({ limit: "100kb" }));
 app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 app.use(express.static(PUBLIC_DIR));
@@ -65,7 +70,9 @@ const registrationLimiter = rateLimit({
   limit: 5,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many attempts. Please try again later." }
+  message: {
+    error: "Too many attempts. Please try again later."
+  }
 });
 
 const applicationLimiter = rateLimit({
@@ -75,37 +82,51 @@ const applicationLimiter = rateLimit({
   legacyHeaders: false
 });
 
-/* GENERAL HELPERS */
+/* -------------------------------------------------------
+   GENERAL HELPERS
+------------------------------------------------------- */
 
 function randomToken(bytes = 32) {
   return crypto.randomBytes(bytes).toString("hex");
 }
 
 function sha256(value) {
-  return crypto.createHash("sha256").update(String(value)).digest("hex");
+  return crypto
+    .createHash("sha256")
+    .update(String(value))
+    .digest("hex");
 }
 
 function safeCompare(a, b) {
   const first = Buffer.from(String(a));
   const second = Buffer.from(String(b));
 
-  if (first.length !== second.length) return false;
+  if (first.length !== second.length) {
+    return false;
+  }
 
   return crypto.timingSafeEqual(first, second);
 }
 
 function encryptToken(plainText) {
   const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv("aes-256-gcm", ENCRYPTION_KEY, iv);
+
+  const cipher = crypto.createCipheriv(
+    "aes-256-gcm",
+    ENCRYPTION_KEY,
+    iv
+  );
 
   const encrypted = Buffer.concat([
     cipher.update(plainText, "utf8"),
     cipher.final()
   ]);
 
+  const authTag = cipher.getAuthTag();
+
   return [
     iv.toString("hex"),
-    cipher.getAuthTag().toString("hex"),
+    authTag.toString("hex"),
     encrypted.toString("hex")
   ].join(":");
 }
@@ -117,16 +138,20 @@ function decryptToken(encryptedValue) {
     throw new Error("Invalid encrypted bot token.");
   }
 
+  const iv = Buffer.from(parts[0], "hex");
+  const authTag = Buffer.from(parts[1], "hex");
+  const encrypted = Buffer.from(parts[2], "hex");
+
   const decipher = crypto.createDecipheriv(
     "aes-256-gcm",
     ENCRYPTION_KEY,
-    Buffer.from(parts[0], "hex")
+    iv
   );
 
-  decipher.setAuthTag(Buffer.from(parts[1], "hex"));
+  decipher.setAuthTag(authTag);
 
   return Buffer.concat([
-    decipher.update(Buffer.from(parts[2], "hex")),
+    decipher.update(encrypted),
     decipher.final()
   ]).toString("utf8");
 }
@@ -162,48 +187,28 @@ function formatUGX(value) {
   return "UGX " + Number(value).toLocaleString("en-UG");
 }
 
-/* TELEGRAM HELPERS */
+/* -------------------------------------------------------
+   TELEGRAM HELPERS
+------------------------------------------------------- */
 
 async function telegramRequest(token, method, body = {}) {
-  const cleanToken = String(token || "").trim();
+  const response = await fetch(
+    `https://api.telegram.org/bot${token}/${method}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000)
+    }
+  );
 
-  if (!cleanToken) {
-    throw new Error("Telegram bot token is empty.");
-  }
-
-  let response;
-
-  try {
-    response = await fetch(
-      `https://api.telegram.org/bot${cleanToken}/${method}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(15000)
-      }
-    );
-  } catch (error) {
-    throw new Error("Could not connect to Telegram: " + error.message);
-  }
-
-  let result;
-
-  try {
-    result = await response.json();
-  } catch {
-    throw new Error("Telegram returned an unreadable response.");
-  }
+  const result = await response.json();
 
   if (!response.ok || !result.ok) {
-    if (response.status === 404) {
-      throw new Error(
-        "Telegram returned 404 Not Found. Check the bot token with BotFather."
-      );
-    }
-
     throw new Error(
-      result.description || `Telegram HTTP error ${response.status}`
+      result.description || "Telegram request failed."
     );
   }
 
@@ -212,7 +217,7 @@ async function telegramRequest(token, method, body = {}) {
 
 async function getPromoter(promoterId) {
   const result = await pool.query(
-    "SELECT * FROM ql_promoters WHERE id = $1",
+    `SELECT * FROM ql_promoters WHERE id = $1`,
     [promoterId]
   );
 
@@ -221,7 +226,7 @@ async function getPromoter(promoterId) {
 
 async function getApplication(applicationId) {
   const result = await pool.query(
-    "SELECT * FROM ql_applications WHERE id = $1",
+    `SELECT * FROM ql_applications WHERE id = $1`,
     [applicationId]
   );
 
@@ -230,7 +235,9 @@ async function getApplication(applicationId) {
 
 async function sendPromoterMessage(promoter, message, keyboard) {
   if (!promoter || !promoter.chat_id) {
-    throw new Error("This promoter has not connected their Telegram bot yet.");
+    throw new Error(
+      "This promoter has not connected their Telegram bot yet."
+    );
   }
 
   const token = decryptToken(promoter.bot_token_encrypted);
@@ -241,7 +248,9 @@ async function sendPromoterMessage(promoter, message, keyboard) {
     parse_mode: "HTML"
   };
 
-  if (keyboard) body.reply_markup = keyboard;
+  if (keyboard) {
+    body.reply_markup = keyboard;
+  }
 
   return telegramRequest(token, "sendMessage", body);
 }
@@ -268,22 +277,26 @@ async function sendStageMessage(application, stage) {
     `Please review this application stage.`;
 
   const keyboard = {
-    inline_keyboard: [[
-      {
-        text: "ACCEPT",
-        callback_data: `approve|${application.id}|${stage}`
-      },
-      {
-        text: "REJECT",
-        callback_data: `reject|${application.id}|${stage}`
-      }
-    ]]
+    inline_keyboard: [
+      [
+        {
+          text: "ACCEPT",
+          callback_data: `approve|${application.id}|${stage}`
+        },
+        {
+          text: "REJECT",
+          callback_data: `reject|${application.id}|${stage}`
+        }
+      ]
+    ]
   };
 
   await sendPromoterMessage(promoter, message, keyboard);
 }
 
-/* APPLICATION HELPERS */
+/* -------------------------------------------------------
+   APPLICATION HELPERS
+------------------------------------------------------- */
 
 async function setStageStatus(applicationId, stage, status) {
   await pool.query(
@@ -321,7 +334,12 @@ async function submitStage(application, stage, stageData) {
   try {
     await sendStageMessage(refreshed, stage);
   } catch (error) {
-    await setStageStatus(application.id, stage, "Notification Failed");
+    await setStageStatus(
+      application.id,
+      stage,
+      "Notification Failed"
+    );
+
     throw error;
   }
 
@@ -331,22 +349,33 @@ async function submitStage(application, stage, stageData) {
 async function requirePreviousStage(application, stage) {
   if (stage === 1) return true;
 
-  return application.stage_status?.[String(stage - 1)] === "Accepted";
+  const previousStatus =
+    application.stage_status?.[String(stage - 1)];
+
+  return previousStatus === "Accepted";
 }
 
-/* ADMIN AUTHENTICATION */
+/* -------------------------------------------------------
+   ADMIN AUTHENTICATION
+------------------------------------------------------- */
 
 function requireAdmin(req, res, next) {
-  const suppliedSecret = String(req.headers["x-admin-secret"] || "");
+  const suppliedSecret = String(
+    req.headers["x-admin-secret"] || ""
+  );
 
   if (!safeCompare(suppliedSecret, ADMIN_SECRET)) {
-    return res.status(401).json({ error: "Invalid admin secret." });
+    return res.status(401).json({
+      error: "Invalid admin secret."
+    });
   }
 
   next();
 }
 
-/* DATABASE INITIALIZATION AND MIGRATIONS */
+/* -------------------------------------------------------
+   DATABASE INITIALIZATION AND MIGRATIONS
+------------------------------------------------------- */
 
 async function initializeDatabase() {
   await pool.query(`
@@ -366,7 +395,6 @@ async function initializeDatabase() {
       bot_username TEXT NOT NULL,
       bot_token_encrypted TEXT NOT NULL,
       webhook_secret TEXT NOT NULL,
-      webhook_secret_hash TEXT,
       connect_code_hash TEXT,
       connect_expires_at TIMESTAMPTZ,
       chat_id TEXT,
@@ -402,38 +430,12 @@ async function initializeDatabase() {
       ADD COLUMN IF NOT EXISTS bot_username TEXT,
       ADD COLUMN IF NOT EXISTS bot_token_encrypted TEXT,
       ADD COLUMN IF NOT EXISTS webhook_secret TEXT,
-      ADD COLUMN IF NOT EXISTS webhook_secret_hash TEXT,
       ADD COLUMN IF NOT EXISTS connect_code_hash TEXT,
       ADD COLUMN IF NOT EXISTS connect_expires_at TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS chat_id TEXT,
       ADD COLUMN IF NOT EXISTS connected_at TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()
   `);
-
-  // IMPORTANT: Telegram connection clears these values after START.
-  // Older database versions may have NOT NULL constraints on these columns.
-  await pool.query(`
-    ALTER TABLE ql_promoters
-      ALTER COLUMN connect_code_hash DROP NOT NULL,
-      ALTER COLUMN connect_expires_at DROP NOT NULL
-  `);
-
-  // Backfill missing webhook secret hashes for existing promoters.
-  const oldPromoters = await pool.query(`
-    SELECT id, webhook_secret
-    FROM ql_promoters
-    WHERE webhook_secret_hash IS NULL
-      AND webhook_secret IS NOT NULL
-  `);
-
-  for (const promoter of oldPromoters.rows) {
-    await pool.query(
-      `UPDATE ql_promoters
-       SET webhook_secret_hash = $2
-       WHERE id = $1`,
-      [promoter.id, sha256(promoter.webhook_secret)]
-    );
-  }
 
   await pool.query(`
     ALTER TABLE ql_applications
@@ -459,7 +461,9 @@ async function initializeDatabase() {
   console.log("QUICK LOANS LTD database tables and migrations are ready.");
 }
 
-/* HOME AND HEALTH */
+/* -------------------------------------------------------
+   HOME AND HEALTH
+------------------------------------------------------- */
 
 app.get("/", (req, res) => {
   const indexFile = path.join(PUBLIC_DIR, "index.html");
@@ -490,7 +494,9 @@ app.get("/health", async (req, res) => {
   }
 });
 
-/* ADMIN: CREATE SINGLE-USE INVITATION */
+/* -------------------------------------------------------
+   ADMIN: CREATE SINGLE-USE PROMOTER INVITATION
+------------------------------------------------------- */
 
 app.post(
   "/api/admin/invites",
@@ -528,7 +534,9 @@ app.post(
   }
 );
 
-/* PROMOTER REGISTRATION */
+/* -------------------------------------------------------
+   PROMOTER REGISTRATION
+------------------------------------------------------- */
 
 app.post(
   "/api/promoters/register",
@@ -551,7 +559,7 @@ app.post(
       console.error("Telegram bot verification failed:", error.message);
 
       return res.status(400).json({
-        error: error.message
+        error: "Telegram bot token is invalid or Telegram could not verify it."
       });
     }
 
@@ -613,18 +621,16 @@ app.post(
            bot_username,
            bot_token_encrypted,
            webhook_secret,
-           webhook_secret_hash,
            connect_code_hash,
            connect_expires_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW() + INTERVAL '24 hours')`,
+         VALUES ($1, $2, $3, $4, $5, $6, NOW() + INTERVAL '24 hours')`,
         [
           promoterId,
           referralCode,
           bot.username,
           encryptedBotToken,
           webhookSecret,
-          sha256(webhookSecret),
           sha256(connectCode)
         ]
       );
@@ -667,13 +673,19 @@ app.post(
       });
 
     } catch (error) {
-      console.error("PROMOTER REGISTRATION ERROR:", error.message);
+      console.error(
+        "PROMOTER REGISTRATION ERROR:",
+        error.message
+      );
 
       if (client && transactionStarted) {
         try {
           await client.query("ROLLBACK");
         } catch (rollbackError) {
-          console.error("Registration rollback error:", rollbackError.message);
+          console.error(
+            "Registration rollback error:",
+            rollbackError.message
+          );
         }
 
         transactionStarted = false;
@@ -685,21 +697,28 @@ app.post(
             drop_pending_updates: false
           });
         } catch (cleanupError) {
-          console.error("Webhook cleanup error:", cleanupError.message);
+          console.error(
+            "Webhook cleanup error:",
+            cleanupError.message
+          );
         }
       }
 
       return res.status(500).json({
-        error: "Promoter registration could not be completed. Please check the server logs or contact the administrator."
+        error: "Promoter registration could not be completed. Please try again. If the problem continues, contact the administrator."
       });
 
     } finally {
-      if (client) client.release();
+      if (client) {
+        client.release();
+      }
     }
   }
 );
 
-/* RETRY PROMOTER WEBHOOK */
+/* -------------------------------------------------------
+   RETRY PROMOTER WEBHOOK
+------------------------------------------------------- */
 
 app.post(
   "/api/promoters/:id/retry-webhook",
@@ -709,10 +728,15 @@ app.post(
       const promoter = await getPromoter(req.params.id);
 
       if (!promoter) {
-        return res.status(404).json({ error: "Promoter not found." });
+        return res.status(404).json({
+          error: "Promoter not found."
+        });
       }
 
-      const botToken = decryptToken(promoter.bot_token_encrypted);
+      const botToken = decryptToken(
+        promoter.bot_token_encrypted
+      );
+
       const webhookUrl =
         `${APP_BASE_URL}/webhook/promoter/${promoter.id}`;
 
@@ -737,14 +761,18 @@ app.post(
   }
 );
 
-/* PROMOTER STATUS */
+/* -------------------------------------------------------
+   PROMOTER STATUS
+------------------------------------------------------- */
 
 app.get("/api/promoters/:id/status", async (req, res) => {
   try {
     const promoter = await getPromoter(req.params.id);
 
     if (!promoter) {
-      return res.status(404).json({ error: "Promoter not found." });
+      return res.status(404).json({
+        error: "Promoter not found."
+      });
     }
 
     return res.json({
@@ -763,28 +791,29 @@ app.get("/api/promoters/:id/status", async (req, res) => {
   }
 });
 
-/* TELEGRAM WEBHOOK */
+/* -------------------------------------------------------
+   TELEGRAM WEBHOOK
+------------------------------------------------------- */
 
 app.post("/webhook/promoter/:id", async (req, res) => {
   try {
     const promoter = await getPromoter(req.params.id);
 
-    if (!promoter) return res.sendStatus(404);
+    if (!promoter) {
+      return res.sendStatus(404);
+    }
 
     const suppliedSecret = String(
       req.headers["x-telegram-bot-api-secret-token"] || ""
     );
 
-    const storedSecretHash =
-      promoter.webhook_secret_hash ||
-      sha256(promoter.webhook_secret || "");
-
-    if (!safeCompare(sha256(suppliedSecret), storedSecretHash)) {
+    if (!safeCompare(suppliedSecret, promoter.webhook_secret)) {
       return res.sendStatus(401);
     }
 
     const update = req.body || {};
 
+    // CONNECT PROMOTER
     if (update.message) {
       const message = update.message;
       const messageText = String(message.text || "");
@@ -806,13 +835,14 @@ app.post("/webhook/promoter/:id", async (req, res) => {
             `UPDATE ql_promoters
              SET chat_id = $2,
                  connected_at = NOW(),
-                 connect_code_hash = NULL,
                  connect_expires_at = NULL
              WHERE id = $1`,
             [promoter.id, chatId]
           );
 
-          const token = decryptToken(promoter.bot_token_encrypted);
+          const token = decryptToken(
+            promoter.bot_token_encrypted
+          );
 
           await telegramRequest(token, "sendMessage", {
             chat_id: chatId,
@@ -824,10 +854,17 @@ app.post("/webhook/promoter/:id", async (req, res) => {
       }
     }
 
+    // HANDLE ACCEPT AND REJECT BUTTONS
     if (update.callback_query) {
       const callback = update.callback_query;
       const callbackData = String(callback.data || "");
-      const callbackChatId = String(callback.message?.chat?.id || "");
+      const callbackChatId = String(
+        callback.message?.chat?.id || ""
+      );
+
+      const token = decryptToken(
+        promoter.bot_token_encrypted
+      );
 
       if (
         promoter.chat_id &&
@@ -852,24 +889,61 @@ app.post("/webhook/promoter/:id", async (req, res) => {
               application &&
               application.promoter_id === promoter.id
             ) {
-              const newStatus =
-                action === "approve" ? "Accepted" : "Rejected";
+              const currentStatus =
+                application.stage_status?.[String(stage)];
 
-              await setStageStatus(applicationId, stage, newStatus);
+              if (currentStatus === "Pending") {
+                const newStatus =
+                  action === "approve" ? "Accepted" : "Rejected";
 
-              const token = decryptToken(promoter.bot_token_encrypted);
+                await setStageStatus(
+                  applicationId,
+                  stage,
+                  newStatus
+                );
 
-              await telegramRequest(token, "answerCallbackQuery", {
-                callback_query_id: callback.id,
-                text: `Stage ${stage}: ${newStatus}`
-              });
+                if (action === "approve") {
+                  await pool.query(
+                    `UPDATE ql_applications
+                     SET current_stage = GREATEST(current_stage, $2),
+                         updated_at = NOW()
+                     WHERE id = $1`,
+                    [applicationId, stage + 1]
+                  );
+                }
 
-              await telegramRequest(token, "sendMessage", {
-                chat_id: promoter.chat_id,
-                text:
-                  `Application ${applicationId}\n` +
-                  `Stage ${stage}: ${newStatus}`
-              });
+                await telegramRequest(
+                  token,
+                  "answerCallbackQuery",
+                  {
+                    callback_query_id: callback.id,
+                    text: `Stage ${stage}: ${newStatus}`
+                  }
+                );
+
+                await telegramRequest(
+                  token,
+                  "sendMessage",
+                  {
+                    chat_id: promoter.chat_id,
+                    text:
+                      `Application ${applicationId}\n` +
+                      `Stage ${stage}: ${newStatus}` +
+                      (action === "approve"
+                        ? `\nStage ${stage} has been accepted. The applicant can proceed to stage ${stage + 1}.`
+                        : "\nThe application has not advanced.")
+                  }
+                );
+              } else {
+                await telegramRequest(
+                  token,
+                  "answerCallbackQuery",
+                  {
+                    callback_query_id: callback.id,
+                    text: `This stage has already been ${currentStatus || "processed"}.`
+                  }
+                );
+              }
             }
           }
         }
@@ -884,352 +958,428 @@ app.post("/webhook/promoter/:id", async (req, res) => {
   }
 });
 
-/* STAGE 1: LOAN DETAILS */
+/* -------------------------------------------------------
+   STAGE 1: LOAN DETAILS
+------------------------------------------------------- */
 
-app.post("/api/stages/1", applicationLimiter, async (req, res) => {
-  try {
-    const promoterRef = String(req.body.promoterRef || "").trim();
-    const loanType = String(req.body.loanType || "").trim();
-    const amount = Number(req.body.amount);
-    const months = Number(req.body.months);
-
-    const allowedLoanTypes = [
-      "Personal",
-      "Emergency",
-      "School Fees",
-      "Business"
-    ];
-
-    const allowedMonths = [3, 6, 9, 12, 18, 24, 30, 36, 42, 48];
-
-    if (!promoterRef || !allowedLoanTypes.includes(loanType)) {
-      return res.status(400).json({
-        error: "Invalid promoter referral or loan type."
-      });
-    }
-
-    if (
-      !Number.isFinite(amount) ||
-      amount < 50000 ||
-      amount > 20000000
-    ) {
-      return res.status(400).json({
-        error: "Loan amount must be between UGX 50,000 and UGX 20,000,000."
-      });
-    }
-
-    if (!allowedMonths.includes(months)) {
-      return res.status(400).json({
-        error: "Invalid loan repayment period."
-      });
-    }
-
-    const promoterResult = await pool.query(
-      "SELECT * FROM ql_promoters WHERE referral_code = $1",
-      [promoterRef]
-    );
-
-    const promoter = promoterResult.rows[0];
-
-    if (!promoter) {
-      return res.status(400).json({
-        error: "This referral link is invalid."
-      });
-    }
-
-    if (!promoter.chat_id) {
-      return res.status(400).json({
-        error: "This promoter has not connected their Telegram bot."
-      });
-    }
-
-    const applicationId = crypto.randomUUID();
-
-    const applicationData = {
-      "1": { loanType, amount, months, interestRate: 8 }
-    };
-
-    await pool.query(
-      `INSERT INTO ql_applications
-       (id, promoter_id, current_stage, stage_status, data)
-       VALUES ($1, $2, 1, $3::jsonb, $4::jsonb)`,
-      [
-        applicationId,
-        promoter.id,
-        JSON.stringify({ "1": "Pending" }),
-        JSON.stringify(applicationData)
-      ]
-    );
-
-    const application = await getApplication(applicationId);
-
+app.post(
+  "/api/stages/1",
+  applicationLimiter,
+  async (req, res) => {
     try {
-      await sendStageMessage(application, 1);
+      const promoterRef = String(req.body.promoterRef || "").trim();
+      const loanType = String(req.body.loanType || "").trim();
+      const amount = Number(req.body.amount);
+      const months = Number(req.body.months);
+
+      const allowedLoanTypes = [
+        "Personal",
+        "Emergency",
+        "School Fees",
+        "Business"
+      ];
+
+      const allowedMonths = [
+        3, 6, 9, 12, 18, 24, 30, 36, 42, 48
+      ];
+
+      if (!promoterRef || !allowedLoanTypes.includes(loanType)) {
+        return res.status(400).json({
+          error: "Invalid promoter referral or loan type."
+        });
+      }
+
+      if (
+        !Number.isFinite(amount) ||
+        amount < 50000 ||
+        amount > 20000000
+      ) {
+        return res.status(400).json({
+          error: "Loan amount must be between UGX 50,000 and UGX 20,000,000."
+        });
+      }
+
+      if (!allowedMonths.includes(months)) {
+        return res.status(400).json({
+          error: "Invalid loan repayment period."
+        });
+      }
+
+      const promoterResult = await pool.query(
+        `SELECT * FROM ql_promoters WHERE referral_code = $1`,
+        [promoterRef]
+      );
+
+      const promoter = promoterResult.rows[0];
+
+      if (!promoter) {
+        return res.status(400).json({
+          error: "This referral link is invalid."
+        });
+      }
+
+      if (!promoter.chat_id) {
+        return res.status(400).json({
+          error: "This promoter has not connected their Telegram bot."
+        });
+      }
+
+      const applicationId = crypto.randomUUID();
+
+      const applicationData = {
+        "1": {
+          loanType,
+          amount,
+          months,
+          interestRate: 8
+        }
+      };
+
+      await pool.query(
+        `INSERT INTO ql_applications
+         (id, promoter_id, current_stage, stage_status, data)
+         VALUES ($1, $2, 1, $3::jsonb, $4::jsonb)`,
+        [
+          applicationId,
+          promoter.id,
+          JSON.stringify({ "1": "Pending" }),
+          JSON.stringify(applicationData)
+        ]
+      );
+
+      const application = await getApplication(applicationId);
+
+      try {
+        await sendStageMessage(application, 1);
+      } catch (error) {
+        await setStageStatus(
+          applicationId,
+          1,
+          "Notification Failed"
+        );
+
+        return res.status(503).json({
+          error: "Could not notify the promoter. Please try again."
+        });
+      }
+
+      return res.json({
+        ok: true,
+        applicationId,
+        message: "Loan details submitted successfully."
+      });
+
     } catch (error) {
-      await setStageStatus(applicationId, 1, "Notification Failed");
+      console.error("Stage 1 error:", error.message);
 
-      return res.status(503).json({
-        error: "Could not notify the promoter. Please try again."
+      return res.status(500).json({
+        error: "Could not submit loan details."
       });
     }
-
-    return res.json({
-      ok: true,
-      applicationId,
-      message: "Loan details submitted successfully."
-    });
-
-  } catch (error) {
-    console.error("Stage 1 error:", error.message);
-
-    return res.status(500).json({
-      error: "Could not submit loan details."
-    });
   }
-});
+);
 
-/* STAGE 2: PERSONAL DETAILS */
+/* -------------------------------------------------------
+   STAGE 2: PERSONAL DETAILS
+------------------------------------------------------- */
 
-app.post("/api/stages/2", applicationLimiter, async (req, res) => {
-  try {
-    const applicationId = String(req.body.applicationId || "");
-    const name = String(req.body.name || "").trim();
-    const age = Number(req.body.age);
-    const email = String(req.body.email || "").trim();
-    const job = String(req.body.job || "").trim();
+app.post(
+  "/api/stages/2",
+  applicationLimiter,
+  async (req, res) => {
+    try {
+      const applicationId = String(req.body.applicationId || "");
+      const name = String(req.body.name || "").trim();
+      const age = Number(req.body.age);
+      const email = String(req.body.email || "").trim();
+      const job = String(req.body.job || "").trim();
 
-    if (
-      !applicationId ||
-      name.length < 2 ||
-      name.length > 100 ||
-      !Number.isInteger(age) ||
-      age < 18 ||
-      age > 100 ||
-      !validEmail(email) ||
-      job.length < 2 ||
-      job.length > 100
-    ) {
-      return res.status(400).json({
-        error: "Please provide valid personal details."
+      if (
+        !applicationId ||
+        name.length < 2 ||
+        name.length > 100 ||
+        !Number.isInteger(age) ||
+        age < 18 ||
+        age > 100 ||
+        !validEmail(email) ||
+        job.length < 2 ||
+        job.length > 100
+      ) {
+        return res.status(400).json({
+          error: "Please provide valid personal details."
+        });
+      }
+
+      const application = await getApplication(applicationId);
+
+      if (!application) {
+        return res.status(404).json({
+          error: "Application not found."
+        });
+      }
+
+      if (!(await requirePreviousStage(application, 2))) {
+        return res.status(400).json({
+          error: "Stage 1 must be accepted first."
+        });
+      }
+
+      await submitStage(application, 2, {
+        name,
+        age,
+        email,
+        job
+      });
+
+      return res.json({
+        ok: true,
+        message: "Personal details submitted."
+      });
+
+    } catch (error) {
+      console.error("Stage 2 error:", error.message);
+
+      return res.status(500).json({
+        error: "Could not submit personal details."
       });
     }
-
-    const application = await getApplication(applicationId);
-
-    if (!application) {
-      return res.status(404).json({ error: "Application not found." });
-    }
-
-    if (!(await requirePreviousStage(application, 2))) {
-      return res.status(400).json({
-        error: "Stage 1 must be accepted first."
-      });
-    }
-
-    await submitStage(application, 2, { name, age, email, job });
-
-    return res.json({
-      ok: true,
-      message: "Personal details submitted."
-    });
-
-  } catch (error) {
-    console.error("Stage 2 error:", error.message);
-
-    return res.status(500).json({
-      error: "Could not submit personal details."
-    });
   }
-});
+);
 
-/* STAGE 3: PHONE AND NON-SECRET FILE REFERENCE */
+/* -------------------------------------------------------
+   STAGE 3: PHONE AND NON-SECRET FILE REFERENCE
+------------------------------------------------------- */
 
-app.post("/api/stages/3", applicationLimiter, async (req, res) => {
-  try {
-    const applicationId = String(req.body.applicationId || "");
-    const phone = String(req.body.phone || "").trim();
-    const fileReference = String(req.body.fileReference || "").trim();
+app.post(
+  "/api/stages/3",
+  applicationLimiter,
+  async (req, res) => {
+    try {
+      const applicationId = String(req.body.applicationId || "");
+      const phone = String(req.body.phone || "").trim();
+      const fileReference = String(
+        req.body.fileReference || ""
+      ).trim();
 
-    if (!validPhone(phone)) {
-      return res.status(400).json({
-        error: "Enter a valid Uganda phone number beginning with +256."
+      if (!validPhone(phone)) {
+        return res.status(400).json({
+          error: "Enter a valid Uganda phone number beginning with +256."
+        });
+      }
+
+      if (!validFileReference(fileReference)) {
+        return res.status(400).json({
+          error: "Enter a valid non-secret file reference."
+        });
+      }
+
+      const application = await getApplication(applicationId);
+
+      if (!application) {
+        return res.status(404).json({
+          error: "Application not found."
+        });
+      }
+
+      if (!(await requirePreviousStage(application, 3))) {
+        return res.status(400).json({
+          error: "Stage 2 must be accepted first."
+        });
+      }
+
+      await submitStage(application, 3, {
+        phone,
+        fileReference
+      });
+
+      return res.json({
+        ok: true,
+        message: "Phone number and file reference submitted."
+      });
+
+    } catch (error) {
+      console.error("Stage 3 error:", error.message);
+
+      return res.status(500).json({
+        error: "Could not submit stage 3."
       });
     }
-
-    if (!validFileReference(fileReference)) {
-      return res.status(400).json({
-        error: "Enter a valid non-secret file reference."
-      });
-    }
-
-    const application = await getApplication(applicationId);
-
-    if (!application) {
-      return res.status(404).json({ error: "Application not found." });
-    }
-
-    if (!(await requirePreviousStage(application, 3))) {
-      return res.status(400).json({
-        error: "Stage 2 must be accepted first."
-      });
-    }
-
-    await submitStage(application, 3, { phone, fileReference });
-
-    return res.json({
-      ok: true,
-      message: "Phone number and file reference submitted."
-    });
-
-  } catch (error) {
-    console.error("Stage 3 error:", error.message);
-
-    return res.status(500).json({
-      error: "Could not submit stage 3."
-    });
   }
-});
+);
 
-/* STAGE 4: CUSTOMER CONFIRMATION */
+/* -------------------------------------------------------
+   STAGE 4: CUSTOMER CONFIRMATION
+------------------------------------------------------- */
 
-app.post("/api/stages/4", applicationLimiter, async (req, res) => {
-  try {
-    const applicationId = String(req.body.applicationId || "");
+app.post(
+  "/api/stages/4",
+  applicationLimiter,
+  async (req, res) => {
+    try {
+      const applicationId = String(req.body.applicationId || "");
 
-    if (req.body.confirmed !== true) {
-      return res.status(400).json({
-        error: "Please confirm before continuing."
+      if (req.body.confirmed !== true) {
+        return res.status(400).json({
+          error: "Please confirm before continuing."
+        });
+      }
+
+      const application = await getApplication(applicationId);
+
+      if (!application) {
+        return res.status(404).json({
+          error: "Application not found."
+        });
+      }
+
+      if (!(await requirePreviousStage(application, 4))) {
+        return res.status(400).json({
+          error: "Stage 3 must be accepted first."
+        });
+      }
+
+      await submitStage(application, 4, {
+        confirmed: true
+      });
+
+      return res.json({
+        ok: true,
+        message: "Confirmation submitted."
+      });
+
+    } catch (error) {
+      console.error("Stage 4 error:", error.message);
+
+      return res.status(500).json({
+        error: "Could not submit confirmation."
       });
     }
-
-    const application = await getApplication(applicationId);
-
-    if (!application) {
-      return res.status(404).json({ error: "Application not found." });
-    }
-
-    if (!(await requirePreviousStage(application, 4))) {
-      return res.status(400).json({
-        error: "Stage 3 must be accepted first."
-      });
-    }
-
-    await submitStage(application, 4, { confirmed: true });
-
-    return res.json({
-      ok: true,
-      message: "Confirmation submitted."
-    });
-
-  } catch (error) {
-    console.error("Stage 4 error:", error.message);
-
-    return res.status(500).json({
-      error: "Could not submit confirmation."
-    });
   }
-});
+);
 
-/* STAGE 5: PHONE NUMBER CONFIRMATION */
+/* -------------------------------------------------------
+   STAGE 5: PHONE NUMBER CONFIRMATION
+------------------------------------------------------- */
 
-app.post("/api/stages/5", applicationLimiter, async (req, res) => {
-  try {
-    const applicationId = String(req.body.applicationId || "");
-    const phone = String(req.body.phone || "").trim();
+app.post(
+  "/api/stages/5",
+  applicationLimiter,
+  async (req, res) => {
+    try {
+      const applicationId = String(req.body.applicationId || "");
+      const phone = String(req.body.phone || "").trim();
 
-    if (!validPhone(phone)) {
-      return res.status(400).json({
-        error: "Enter a valid Uganda phone number."
+      if (!validPhone(phone)) {
+        return res.status(400).json({
+          error: "Enter a valid Uganda phone number."
+        });
+      }
+
+      const application = await getApplication(applicationId);
+
+      if (!application) {
+        return res.status(404).json({
+          error: "Application not found."
+        });
+      }
+
+      if (!(await requirePreviousStage(application, 5))) {
+        return res.status(400).json({
+          error: "Stage 4 must be accepted first."
+        });
+      }
+
+      const originalPhone =
+        application.data?.["3"]?.phone;
+
+      if (phone !== originalPhone) {
+        return res.status(400).json({
+          error: "The phone number does not match the submitted application."
+        });
+      }
+
+      await submitStage(application, 5, {
+        phoneConfirmed: true,
+        phone
+      });
+
+      return res.json({
+        ok: true,
+        message: "Phone number confirmation submitted."
+      });
+
+    } catch (error) {
+      console.error("Stage 5 error:", error.message);
+
+      return res.status(500).json({
+        error: "Could not submit phone confirmation."
       });
     }
-
-    const application = await getApplication(applicationId);
-
-    if (!application) {
-      return res.status(404).json({ error: "Application not found." });
-    }
-
-    if (!(await requirePreviousStage(application, 5))) {
-      return res.status(400).json({
-        error: "Stage 4 must be accepted first."
-      });
-    }
-
-    const originalPhone = application.data?.["3"]?.phone;
-
-    if (phone !== originalPhone) {
-      return res.status(400).json({
-        error: "The phone number does not match the submitted application."
-      });
-    }
-
-    await submitStage(application, 5, {
-      phoneConfirmed: true,
-      phone
-    });
-
-    return res.json({
-      ok: true,
-      message: "Phone number confirmation submitted."
-    });
-
-  } catch (error) {
-    console.error("Stage 5 error:", error.message);
-
-    return res.status(500).json({
-      error: "Could not submit phone confirmation."
-    });
   }
-});
+);
 
-/* STAGE 6: FINAL CUSTOMER CONFIRMATION */
+/* -------------------------------------------------------
+   STAGE 6: FINAL CUSTOMER CONFIRMATION
+------------------------------------------------------- */
 
-app.post("/api/stages/6", applicationLimiter, async (req, res) => {
-  try {
-    const applicationId = String(req.body.applicationId || "");
+app.post(
+  "/api/stages/6",
+  applicationLimiter,
+  async (req, res) => {
+    try {
+      const applicationId = String(req.body.applicationId || "");
 
-    if (req.body.confirmed !== true) {
-      return res.status(400).json({
-        error: "Please confirm before completing the application."
+      if (req.body.confirmed !== true) {
+        return res.status(400).json({
+          error: "Please confirm before completing the application."
+        });
+      }
+
+      const application = await getApplication(applicationId);
+
+      if (!application) {
+        return res.status(404).json({
+          error: "Application not found."
+        });
+      }
+
+      if (!(await requirePreviousStage(application, 6))) {
+        return res.status(400).json({
+          error: "Stage 5 must be accepted first."
+        });
+      }
+
+      await submitStage(application, 6, {
+        finalConfirmation: true
+      });
+
+      return res.json({
+        ok: true,
+        message: "Final confirmation submitted."
+      });
+
+    } catch (error) {
+      console.error("Stage 6 error:", error.message);
+
+      return res.status(500).json({
+        error: "Could not submit final confirmation."
       });
     }
-
-    const application = await getApplication(applicationId);
-
-    if (!application) {
-      return res.status(404).json({ error: "Application not found." });
-    }
-
-    if (!(await requirePreviousStage(application, 6))) {
-      return res.status(400).json({
-        error: "Stage 5 must be accepted first."
-      });
-    }
-
-    await submitStage(application, 6, { finalConfirmation: true });
-
-    return res.json({
-      ok: true,
-      message: "Final confirmation submitted."
-    });
-
-  } catch (error) {
-    console.error("Stage 6 error:", error.message);
-
-    return res.status(500).json({
-      error: "Could not submit final confirmation."
-    });
   }
-});
+);
 
-/* APPLICATION STATUS */
+/* -------------------------------------------------------
+   APPLICATION STATUS
+------------------------------------------------------- */
 
 app.get("/api/applications/:id/status", async (req, res) => {
   try {
     const application = await getApplication(req.params.id);
 
     if (!application) {
-      return res.status(404).json({ error: "Application not found." });
+      return res.status(404).json({
+        error: "Application not found."
+      });
     }
 
     return res.json({
@@ -1249,7 +1399,9 @@ app.get("/api/applications/:id/status", async (req, res) => {
   }
 });
 
-/* FINAL APPLICATION SUBMISSION */
+/* -------------------------------------------------------
+   FINAL APPLICATION SUBMISSION
+------------------------------------------------------- */
 
 app.post(
   "/api/applications/:id/submit",
@@ -1259,11 +1411,15 @@ app.post(
       const application = await getApplication(req.params.id);
 
       if (!application) {
-        return res.status(404).json({ error: "Application not found." });
+        return res.status(404).json({
+          error: "Application not found."
+        });
       }
 
       for (let stage = 1; stage <= 6; stage++) {
-        if (application.stage_status?.[String(stage)] !== "Accepted") {
+        if (
+          application.stage_status?.[String(stage)] !== "Accepted"
+        ) {
           return res.status(400).json({
             error: `Stage ${stage} has not been accepted yet.`
           });
@@ -1273,7 +1429,8 @@ app.post(
       let finalReference = application.final_reference;
 
       if (!finalReference) {
-        finalReference = "QL-" + randomToken(4).toUpperCase();
+        finalReference =
+          "QL-" + randomToken(4).toUpperCase();
 
         await pool.query(
           `UPDATE ql_applications
@@ -1301,24 +1458,32 @@ app.post(
   }
 );
 
-/* ERROR HANDLING */
+/* -------------------------------------------------------
+   ERROR HANDLING
+------------------------------------------------------- */
 
 app.use((err, req, res, next) => {
   console.error("Server error:", err.message);
 
-  if (res.headersSent) return next(err);
+  if (res.headersSent) {
+    return next(err);
+  }
 
   res.status(500).json({
     error: "An unexpected server error occurred."
   });
 });
 
-/* START SERVER */
+/* -------------------------------------------------------
+   START SERVER
+------------------------------------------------------- */
 
 initializeDatabase()
   .then(() => {
     app.listen(PORT, "0.0.0.0", () => {
-      console.log(`QUICK LOANS LTD server running on port ${PORT}`);
+      console.log(
+        `QUICK LOANS LTD server running on port ${PORT}`
+      );
     });
   })
   .catch((error) => {
