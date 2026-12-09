@@ -1,39 +1,4 @@
-const express = require("express");
-const crypto = require("crypto");
-const path = require("path");
-const fs = require("fs");
-const { Pool } = require("pg");
-const helmet = require("helmet");
-const rateLimit = require("express-rate-limit");
 
-const app = express();
-app.set("trust proxy", 1);
-const PORT = process.env.PORT || 10000;
-
-const PUBLIC_DIR = path.join(__dirname, "public");
-
-const DATABASE_URL = process.env.DATABASE_URL;
-const ENCRYPTION_KEY = process.env.BOT_TOKEN_ENCRYPTION_KEY;
-const BASE_URL = (
-  process.env.APP_BASE_URL ||
-  process.env.RENDER_EXTERNAL_URL ||
-  "https://quick-loans-ug.onrender.com"
-).replace(/\/$/, "");
-
-if (!DATABASE_URL) {
-  throw new Error("DATABASE_URL is missing.");
-}
-
-if (!ENCRYPTION_KEY || !/^[a-fA-F0-9]{64}$/.test(ENCRYPTION_KEY)) {
-  throw new Error("BOT_TOKEN_ENCRYPTION_KEY must contain 64 hexadecimal characters.");
-}
-
-const KEY = Buffer.from(ENCRYPTION_KEY, "hex");
-
-const pool = new Pool({
-  connectionString: DATABASE_URL,
-  ssl: process.env.PGSSLMODE === "require"
-    ? { rejectUnauthorized: false }
     : undefined
 });
 
