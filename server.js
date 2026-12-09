@@ -79,6 +79,10 @@ const applicationLimiter = rateLimit({
   legacyHeaders: false
 });
 
+/* -------------------------------------------------------
+   GENERAL HELPERS
+------------------------------------------------------- */
+
 function randomToken(bytes = 32) {
   return crypto.randomBytes(bytes).toString("hex");
 }
@@ -180,6 +184,10 @@ function formatUGX(value) {
   return "UGX " + Number(value).toLocaleString("en-UG");
 }
 
+/* -------------------------------------------------------
+   TELEGRAM HELPERS
+------------------------------------------------------- */
+
 async function telegramRequest(token, method, body = {}) {
   const response = await fetch(
     `https://api.telegram.org/bot${token}/${method}`,
@@ -221,16 +229,18 @@ async function getApplication(applicationId) {
   return result.rows[0] || null;
 }
 
-async function sendPromoterMessage(promoter, text, keyboard) {
+async function sendPromoterMessage(promoter, message, keyboard) {
   if (!promoter || !promoter.chat_id) {
-    throw new Error("This promoter has not connected their Telegram bot yet.");
+    throw new Error(
+      "This promoter has not connected their Telegram bot yet."
+    );
   }
 
   const token = decryptToken(promoter.bot_token_encrypted);
 
   const body = {
     chat_id: promoter.chat_id,
-    text,
+    text: message,
     parse_mode: "HTML"
   };
 
@@ -280,6 +290,10 @@ async function sendStageMessage(application, stage) {
   await sendPromoterMessage(promoter, message, keyboard);
 }
 
+/* -------------------------------------------------------
+   APPLICATION HELPERS
+------------------------------------------------------- */
+
 async function setStageStatus(applicationId, stage, status) {
   await pool.query(
     `UPDATE ql_applications
@@ -316,7 +330,12 @@ async function submitStage(application, stage, stageData) {
   try {
     await sendStageMessage(refreshed, stage);
   } catch (error) {
-    await setStageStatus(application.id, stage, "Notification Failed");
+    await setStageStatus(
+      application.id,
+      stage,
+      "Notification Failed"
+    );
+
     throw error;
   }
 
@@ -329,12 +348,12 @@ async function requirePreviousStage(application, stage) {
   const previousStatus =
     application.stage_status?.[String(stage - 1)];
 
-  if (previousStatus !== "Accepted") {
-    return false;
-  }
-
-  return true;
+  return previousStatus === "Accepted";
 }
+
+/* -------------------------------------------------------
+   ADMIN AUTHENTICATION
+------------------------------------------------------- */
 
 function requireAdmin(req, res, next) {
   const suppliedSecret = String(
@@ -349,6 +368,10 @@ function requireAdmin(req, res, next) {
 
   next();
 }
+
+/* -------------------------------------------------------
+   DATABASE INITIALIZATION
+------------------------------------------------------- */
 
 async function initializeDatabase() {
   await pool.query(`
@@ -456,17 +479,18 @@ app.post(
       const setupUrl =
         `${APP_BASE_URL}/?setup=${encodeURIComponent(rawToken)}`;
 
-      res.json({
+      return res.json({
         ok: true,
         message: "Promoter invitation created.",
         setupUrl,
         expiresIn: "24 hours",
         singleUse: true
       });
+
     } catch (error) {
       console.error("Invite creation error:", error.message);
 
-      res.status(500).json({
+      return res.status(500).json({
         error: "Could not create promoter invitation."
       });
     }
@@ -495,6 +519,8 @@ app.post(
     try {
       bot = await telegramRequest(botToken, "getMe");
     } catch (error) {
+      console.error("Telegram bot verification failed:", error.message);
+
       return res.status(400).json({
         error: "Telegram bot token is invalid or Telegram could not verify it."
       });
@@ -504,12 +530,13 @@ app.post(
     const referralCode = "QLP" + randomToken(5).toUpperCase();
     const connectCode = randomToken(16);
     const webhookSecret = randomToken(24);
-
     const encryptedBotToken = encryptToken(botToken);
 
-    const client = await pool.connect();
+    let client;
 
     try {
+      client = await pool.connect();
+
       await client.query("BEGIN");
 
       const inviteResult = await client.query(
@@ -526,16 +553,9 @@ app.post(
         await client.query("ROLLBACK");
 
         return res.status(400).json({
-          error: "This invitation is invalid, expired, or has already been used."
+          error: "This invitation is invalid, expired, or has already been used. Generate a new invitation."
         });
       }
-
-      await client.query(
-        `UPDATE ql_promoter_invites
-         SET consumed_at = NOW()
-         WHERE id = $1`,
-        [inviteResult.rows[0].id]
-      );
 
       await client.query(
         `INSERT INTO ql_promoters
@@ -559,45 +579,120 @@ app.post(
         ]
       );
 
+      await client.query(
+        `UPDATE ql_promoter_invites
+         SET consumed_at = NOW()
+         WHERE id = $1`,
+        [inviteResult.rows[0].id]
+      );
+
       await client.query("COMMIT");
 
-      const webhookUrl =
-        `${APP_BASE_URL}/webhook/promoter/${promoterId}`;
+    } catch (error) {
+      if (client) {
+        try {
+          await client.query("ROLLBACK");
+        } catch (_) {}
+      }
 
+      console.error(
+        "Promoter database registration error:",
+        error.message
+      );
+
+      return res.status(500).json({
+        error: "Could not save promoter registration. Please try again."
+      });
+
+    } finally {
+      if (client) client.release();
+    }
+
+    const webhookUrl =
+      `${APP_BASE_URL}/webhook/promoter/${promoterId}`;
+
+    let webhookReady = false;
+
+    try {
       await telegramRequest(botToken, "setWebhook", {
         url: webhookUrl,
         secret_token: webhookSecret,
         allowed_updates: ["message", "callback_query"]
       });
 
-      const botStartUrl =
-        `https://t.me/${bot.username}?start=${connectCode}`;
+      webhookReady = true;
 
-      const referralUrl =
-        `${APP_BASE_URL}/?ref=${encodeURIComponent(referralCode)}`;
+    } catch (error) {
+      console.error(
+        "Promoter webhook setup failed:",
+        error.message
+      );
+    }
+
+    const botStartUrl =
+      `https://t.me/${bot.username}?start=${connectCode}`;
+
+    const referralUrl =
+      `${APP_BASE_URL}/?ref=${encodeURIComponent(referralCode)}`;
+
+    return res.status(200).json({
+      ok: true,
+      message: "Promoter registered successfully.",
+      promoterId,
+      referralCode,
+      referralUrl,
+      botStartUrl,
+      webhookReady,
+      webhookRetryUrl:
+        `${APP_BASE_URL}/api/promoters/${promoterId}/retry-webhook`,
+      instructions: webhookReady
+        ? "Open the Telegram connection link and press Start to connect your bot."
+        : "Your registration was saved. Telegram webhook setup needs to be retried before connecting your bot."
+    });
+  }
+);
+
+/* -------------------------------------------------------
+   RETRY PROMOTER WEBHOOK
+------------------------------------------------------- */
+
+app.post(
+  "/api/promoters/:id/retry-webhook",
+  registrationLimiter,
+  async (req, res) => {
+    try {
+      const promoter = await getPromoter(req.params.id);
+
+      if (!promoter) {
+        return res.status(404).json({
+          error: "Promoter not found."
+        });
+      }
+
+      const botToken = decryptToken(
+        promoter.bot_token_encrypted
+      );
+
+      const webhookUrl =
+        `${APP_BASE_URL}/webhook/promoter/${promoter.id}`;
+
+      await telegramRequest(botToken, "setWebhook", {
+        url: webhookUrl,
+        secret_token: promoter.webhook_secret,
+        allowed_updates: ["message", "callback_query"]
+      });
 
       return res.json({
         ok: true,
-        message: "Promoter registered successfully.",
-        promoterId,
-        referralCode,
-        referralUrl,
-        botStartUrl,
-        instructions:
-          "Open the Telegram connection link and press Start to connect your bot."
+        message: "Telegram webhook configured successfully."
       });
-    } catch (error) {
-      try {
-        await client.query("ROLLBACK");
-      } catch (_) {}
 
-      console.error("Promoter registration error:", error.message);
+    } catch (error) {
+      console.error("Webhook retry failed:", error.message);
 
       return res.status(500).json({
-        error: "Promoter registration failed. Please try again."
+        error: "Telegram webhook setup failed. Please try again later."
       });
-    } finally {
-      client.release();
     }
   }
 );
@@ -616,14 +711,17 @@ app.get("/api/promoters/:id/status", async (req, res) => {
       });
     }
 
-    res.json({
+    return res.json({
       ok: true,
       connected: Boolean(promoter.chat_id),
       referralCode: promoter.referral_code,
       botUsername: promoter.bot_username
     });
+
   } catch (error) {
-    res.status(500).json({
+    console.error("Promoter status error:", error.message);
+
+    return res.status(500).json({
       error: "Could not check promoter status."
     });
   }
@@ -653,11 +751,11 @@ app.post("/webhook/promoter/:id", async (req, res) => {
 
     if (update.message) {
       const message = update.message;
-      const text = String(message.text || "");
+      const messageText = String(message.text || "");
       const chatId = String(message.chat?.id || "");
 
-      if (text.startsWith("/start ")) {
-        const connectCode = text.slice(7).trim();
+      if (messageText.startsWith("/start ")) {
+        const connectCode = messageText.slice(7).trim();
 
         if (
           promoter.connect_code_hash &&
@@ -678,7 +776,9 @@ app.post("/webhook/promoter/:id", async (req, res) => {
             [promoter.id, chatId]
           );
 
-          const token = decryptToken(promoter.bot_token_encrypted);
+          const token = decryptToken(
+            promoter.bot_token_encrypted
+          );
 
           await telegramRequest(token, "sendMessage", {
             chat_id: chatId,
@@ -693,7 +793,9 @@ app.post("/webhook/promoter/:id", async (req, res) => {
     if (update.callback_query) {
       const callback = update.callback_query;
       const callbackData = String(callback.data || "");
-      const callbackChatId = String(callback.message?.chat?.id || "");
+      const callbackChatId = String(
+        callback.message?.chat?.id || ""
+      );
 
       if (
         promoter.chat_id &&
@@ -727,8 +829,12 @@ app.post("/webhook/promoter/:id", async (req, res) => {
                 newStatus
               );
 
+              const token = decryptToken(
+                promoter.bot_token_encrypted
+              );
+
               await telegramRequest(
-                decryptToken(promoter.bot_token_encrypted),
+                token,
                 "answerCallbackQuery",
                 {
                   callback_query_id: callback.id,
@@ -737,7 +843,7 @@ app.post("/webhook/promoter/:id", async (req, res) => {
               );
 
               await telegramRequest(
-                decryptToken(promoter.bot_token_encrypted),
+                token,
                 "sendMessage",
                 {
                   chat_id: promoter.chat_id,
@@ -753,6 +859,7 @@ app.post("/webhook/promoter/:id", async (req, res) => {
     }
 
     return res.sendStatus(200);
+
   } catch (error) {
     console.error("Telegram webhook error:", error.message);
     return res.sendStatus(200);
@@ -864,15 +971,16 @@ app.post(
         });
       }
 
-      res.json({
+      return res.json({
         ok: true,
         applicationId,
         message: "Loan details submitted successfully."
       });
+
     } catch (error) {
       console.error("Stage 1 error:", error.message);
 
-      res.status(500).json({
+      return res.status(500).json({
         error: "Could not submit loan details."
       });
     }
@@ -889,7 +997,6 @@ app.post(
   async (req, res) => {
     try {
       const applicationId = String(req.body.applicationId || "");
-
       const name = String(req.body.name || "").trim();
       const age = Number(req.body.age);
       const email = String(req.body.email || "").trim();
@@ -932,14 +1039,15 @@ app.post(
         job
       });
 
-      res.json({
+      return res.json({
         ok: true,
         message: "Personal details submitted."
       });
+
     } catch (error) {
       console.error("Stage 2 error:", error.message);
 
-      res.status(500).json({
+      return res.status(500).json({
         error: "Could not submit personal details."
       });
     }
@@ -992,14 +1100,15 @@ app.post(
         fileReference
       });
 
-      res.json({
+      return res.json({
         ok: true,
         message: "Phone number and file reference submitted."
       });
+
     } catch (error) {
       console.error("Stage 3 error:", error.message);
 
-      res.status(500).json({
+      return res.status(500).json({
         error: "Could not submit stage 3."
       });
     }
@@ -1041,14 +1150,15 @@ app.post(
         confirmed: true
       });
 
-      res.json({
+      return res.json({
         ok: true,
         message: "Confirmation submitted."
       });
+
     } catch (error) {
       console.error("Stage 4 error:", error.message);
 
-      res.status(500).json({
+      return res.status(500).json({
         error: "Could not submit confirmation."
       });
     }
@@ -1101,14 +1211,15 @@ app.post(
         phone
       });
 
-      res.json({
+      return res.json({
         ok: true,
         message: "Phone number confirmation submitted."
       });
+
     } catch (error) {
       console.error("Stage 5 error:", error.message);
 
-      res.status(500).json({
+      return res.status(500).json({
         error: "Could not submit phone confirmation."
       });
     }
@@ -1150,14 +1261,15 @@ app.post(
         finalConfirmation: true
       });
 
-      res.json({
+      return res.json({
         ok: true,
         message: "Final confirmation submitted."
       });
+
     } catch (error) {
       console.error("Stage 6 error:", error.message);
 
-      res.status(500).json({
+      return res.status(500).json({
         error: "Could not submit final confirmation."
       });
     }
@@ -1178,15 +1290,18 @@ app.get("/api/applications/:id/status", async (req, res) => {
       });
     }
 
-    res.json({
+    return res.json({
       ok: true,
       applicationId: application.id,
       currentStage: application.current_stage,
       stageStatus: application.stage_status,
       finalReference: application.final_reference
     });
+
   } catch (error) {
-    res.status(500).json({
+    console.error("Application status error:", error.message);
+
+    return res.status(500).json({
       error: "Could not retrieve application status."
     });
   }
@@ -1234,16 +1349,17 @@ app.post(
         );
       }
 
-      res.json({
+      return res.json({
         ok: true,
         message: "Application completed.",
         applicationId: application.id,
         finalReference
       });
+
     } catch (error) {
       console.error("Final submission error:", error.message);
 
-      res.status(500).json({
+      return res.status(500).json({
         error: "Could not complete the application."
       });
     }
