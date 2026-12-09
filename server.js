@@ -192,22 +192,49 @@ function formatUGX(value) {
 ------------------------------------------------------- */
 
 async function telegramRequest(token, method, body = {}) {
-  const response = await fetch(
-    `https://api.telegram.org/bot${token}/${method}`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(body)
-    }
-  );
+  const cleanToken = String(token || "").trim();
 
-  const result = await response.json();
+  if (!cleanToken) {
+    throw new Error("Telegram bot token is empty.");
+  }
+
+  let response;
+
+  try {
+    response = await fetch(
+      `https://api.telegram.org/bot${cleanToken}/${method}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(15000)
+      }
+    );
+  } catch (error) {
+    throw new Error(
+      "Could not connect to Telegram: " + error.message
+    );
+  }
+
+  let result;
+
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error("Telegram returned an unreadable response.");
+  }
 
   if (!response.ok || !result.ok) {
+    if (response.status === 404) {
+      throw new Error(
+        "Telegram returned 404 Not Found. The bot token may be incorrect, incomplete, or revoked. Get a fresh token from BotFather."
+      );
+    }
+
     throw new Error(
-      result.description || "Telegram request failed."
+      result.description || `Telegram HTTP error ${response.status}`
     );
   }
 
@@ -394,6 +421,7 @@ async function initializeDatabase() {
       bot_username TEXT NOT NULL,
       bot_token_encrypted TEXT NOT NULL,
       webhook_secret TEXT NOT NULL,
+      webhook_secret_hash TEXT NOT NULL,
       connect_code_hash TEXT,
       connect_expires_at TIMESTAMPTZ,
       chat_id TEXT,
@@ -415,7 +443,6 @@ async function initializeDatabase() {
     )
   `);
 
-  // Add columns that may be missing from older installations.
   await pool.query(`
     ALTER TABLE ql_promoter_invites
       ADD COLUMN IF NOT EXISTS token_hash TEXT,
@@ -430,12 +457,45 @@ async function initializeDatabase() {
       ADD COLUMN IF NOT EXISTS bot_username TEXT,
       ADD COLUMN IF NOT EXISTS bot_token_encrypted TEXT,
       ADD COLUMN IF NOT EXISTS webhook_secret TEXT,
+      ADD COLUMN IF NOT EXISTS webhook_secret_hash TEXT,
       ADD COLUMN IF NOT EXISTS connect_code_hash TEXT,
       ADD COLUMN IF NOT EXISTS connect_expires_at TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS chat_id TEXT,
       ADD COLUMN IF NOT EXISTS connected_at TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()
   `);
+
+  // Backfill hashes for existing promoters that have a webhook secret.
+  await pool.query(`
+    UPDATE ql_promoters
+    SET webhook_secret_hash = encode(
+      digest(webhook_secret, 'sha256'),
+      'hex'
+    )
+    WHERE webhook_secret_hash IS NULL
+      AND webhook_secret IS NOT NULL
+  `).catch(async (error) => {
+    // Use Node crypto instead if PostgreSQL pgcrypto is unavailable.
+    if (error.code !== "42883" && error.code !== "42804") {
+      throw error;
+    }
+
+    const oldPromoters = await pool.query(`
+      SELECT id, webhook_secret
+      FROM ql_promoters
+      WHERE webhook_secret_hash IS NULL
+        AND webhook_secret IS NOT NULL
+    `);
+
+    for (const promoter of oldPromoters.rows) {
+      await pool.query(
+        `UPDATE ql_promoters
+         SET webhook_secret_hash = $2
+         WHERE id = $1`,
+        [promoter.id, sha256(promoter.webhook_secret)]
+      );
+    }
+  });
 
   await pool.query(`
     ALTER TABLE ql_applications
@@ -559,7 +619,7 @@ app.post(
       console.error("Telegram bot verification failed:", error.message);
 
       return res.status(400).json({
-        error: "Telegram bot token is invalid or Telegram could not verify it."
+        error: error.message
       });
     }
 
@@ -573,6 +633,7 @@ app.post(
     const referralCode = "QLP" + randomToken(5).toUpperCase();
     const connectCode = randomToken(16);
     const webhookSecret = randomToken(24);
+    const webhookSecretHash = sha256(webhookSecret);
     const encryptedBotToken = encryptToken(botToken);
 
     const webhookUrl =
@@ -594,7 +655,6 @@ app.post(
       await client.query("BEGIN");
       transactionStarted = true;
 
-      // Lock invitation to prevent simultaneous reuse.
       const inviteResult = await client.query(
         `SELECT id
          FROM ql_promoter_invites
@@ -614,7 +674,7 @@ app.post(
         });
       }
 
-      // Save promoter inside the open transaction.
+      // Save both the original webhook secret and its SHA-256 hash.
       await client.query(
         `INSERT INTO ql_promoters
          (
@@ -623,21 +683,22 @@ app.post(
            bot_username,
            bot_token_encrypted,
            webhook_secret,
+           webhook_secret_hash,
            connect_code_hash,
            connect_expires_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, NOW() + INTERVAL '24 hours')`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW() + INTERVAL '24 hours')`,
         [
           promoterId,
           referralCode,
           bot.username,
           encryptedBotToken,
           webhookSecret,
+          webhookSecretHash,
           sha256(connectCode)
         ]
       );
 
-      // Configure webhook before consuming the invitation.
       await telegramRequest(botToken, "setWebhook", {
         url: webhookUrl,
         secret_token: webhookSecret,
@@ -646,7 +707,6 @@ app.post(
 
       webhookConfigured = true;
 
-      // Consume invitation only after webhook setup succeeds.
       await client.query(
         `UPDATE ql_promoter_invites
          SET consumed_at = NOW()
@@ -695,7 +755,6 @@ app.post(
         transactionStarted = false;
       }
 
-      // Remove webhook if setup succeeded but database commit failed.
       if (webhookConfigured) {
         try {
           await telegramRequest(botToken, "deleteWebhook", {
@@ -710,7 +769,7 @@ app.post(
       }
 
       return res.status(500).json({
-        error: "Promoter registration could not be completed. Please try again. If the problem continues, contact the administrator."
+        error: "Promoter registration could not be completed. Please check the server logs or contact the administrator."
       });
 
     } finally {
@@ -812,7 +871,16 @@ app.post("/webhook/promoter/:id", async (req, res) => {
       req.headers["x-telegram-bot-api-secret-token"] || ""
     );
 
-    if (!safeCompare(suppliedSecret, promoter.webhook_secret)) {
+    const storedSecretHash =
+      promoter.webhook_secret_hash ||
+      sha256(promoter.webhook_secret || "");
+
+    if (
+      !safeCompare(
+        sha256(suppliedSecret),
+        storedSecretHash
+      )
+    ) {
       return res.sendStatus(401);
     }
 
