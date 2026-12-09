@@ -39,6 +39,10 @@ if (!/^[a-fA-F0-9]{64}$/.test(ENCRYPTION_KEY_HEX)) {
   );
 }
 
+if (!APP_BASE_URL.startsWith("https://")) {
+  throw new Error("APP_BASE_URL must use HTTPS.");
+}
+
 const ENCRYPTION_KEY = Buffer.from(ENCRYPTION_KEY_HEX, "hex");
 
 const pool = new Pool({
@@ -59,7 +63,6 @@ app.use(
 
 app.use(express.json({ limit: "100kb" }));
 app.use(express.urlencoded({ extended: true, limit: "100kb" }));
-
 app.use(express.static(PUBLIC_DIR));
 
 const registrationLimiter = rateLimit({
@@ -370,7 +373,7 @@ function requireAdmin(req, res, next) {
 }
 
 /* -------------------------------------------------------
-   DATABASE INITIALIZATION
+   DATABASE INITIALIZATION AND MIGRATIONS
 ------------------------------------------------------- */
 
 async function initializeDatabase() {
@@ -412,6 +415,39 @@ async function initializeDatabase() {
     )
   `);
 
+  // Add columns that may be missing from older installations.
+  await pool.query(`
+    ALTER TABLE ql_promoter_invites
+      ADD COLUMN IF NOT EXISTS token_hash TEXT,
+      ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS consumed_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()
+  `);
+
+  await pool.query(`
+    ALTER TABLE ql_promoters
+      ADD COLUMN IF NOT EXISTS referral_code TEXT,
+      ADD COLUMN IF NOT EXISTS bot_username TEXT,
+      ADD COLUMN IF NOT EXISTS bot_token_encrypted TEXT,
+      ADD COLUMN IF NOT EXISTS webhook_secret TEXT,
+      ADD COLUMN IF NOT EXISTS connect_code_hash TEXT,
+      ADD COLUMN IF NOT EXISTS connect_expires_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS chat_id TEXT,
+      ADD COLUMN IF NOT EXISTS connected_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()
+  `);
+
+  await pool.query(`
+    ALTER TABLE ql_applications
+      ADD COLUMN IF NOT EXISTS promoter_id TEXT,
+      ADD COLUMN IF NOT EXISTS current_stage INTEGER DEFAULT 1,
+      ADD COLUMN IF NOT EXISTS stage_status JSONB DEFAULT '{}'::jsonb,
+      ADD COLUMN IF NOT EXISTS data JSONB DEFAULT '{}'::jsonb,
+      ADD COLUMN IF NOT EXISTS final_reference TEXT,
+      ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(),
+      ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()
+  `);
+
   await pool.query(`
     CREATE INDEX IF NOT EXISTS ql_applications_promoter_idx
     ON ql_applications(promoter_id)
@@ -422,7 +458,7 @@ async function initializeDatabase() {
     ON ql_promoters(referral_code)
   `);
 
-  console.log("QUICK LOANS LTD database tables are ready.");
+  console.log("QUICK LOANS LTD database tables and migrations are ready.");
 }
 
 /* -------------------------------------------------------
@@ -449,6 +485,8 @@ app.get("/health", async (req, res) => {
       telegramPromoterSystem: true
     });
   } catch (error) {
+    console.error("Health check error:", error.message);
+
     res.status(500).json({
       ok: false,
       database: "disconnected"
@@ -486,7 +524,6 @@ app.post(
         expiresIn: "24 hours",
         singleUse: true
       });
-
     } catch (error) {
       console.error("Invite creation error:", error.message);
 
@@ -526,19 +563,38 @@ app.post(
       });
     }
 
+    if (!bot || !bot.username) {
+      return res.status(400).json({
+        error: "Telegram did not return a valid bot username."
+      });
+    }
+
     const promoterId = crypto.randomUUID();
     const referralCode = "QLP" + randomToken(5).toUpperCase();
     const connectCode = randomToken(16);
     const webhookSecret = randomToken(24);
     const encryptedBotToken = encryptToken(botToken);
 
+    const webhookUrl =
+      `${APP_BASE_URL}/webhook/promoter/${promoterId}`;
+
+    const botStartUrl =
+      `https://t.me/${bot.username}?start=${connectCode}`;
+
+    const referralUrl =
+      `${APP_BASE_URL}/?ref=${encodeURIComponent(referralCode)}`;
+
     let client;
+    let transactionStarted = false;
+    let webhookConfigured = false;
 
     try {
       client = await pool.connect();
 
       await client.query("BEGIN");
+      transactionStarted = true;
 
+      // Lock invitation to prevent simultaneous reuse.
       const inviteResult = await client.query(
         `SELECT id
          FROM ql_promoter_invites
@@ -551,12 +607,14 @@ app.post(
 
       if (!inviteResult.rows.length) {
         await client.query("ROLLBACK");
+        transactionStarted = false;
 
         return res.status(400).json({
-          error: "This invitation is invalid, expired, or has already been used. Generate a new invitation."
+          error: "This invitation is invalid, expired, or already used. Please generate a new invitation."
         });
       }
 
+      // Save promoter inside the open transaction.
       await client.query(
         `INSERT INTO ql_promoters
          (
@@ -579,76 +637,87 @@ app.post(
         ]
       );
 
-      await client.query(
-        `UPDATE ql_promoter_invites
-         SET consumed_at = NOW()
-         WHERE id = $1`,
-        [inviteResult.rows[0].id]
-      );
-
-      await client.query("COMMIT");
-
-    } catch (error) {
-      if (client) {
-        try {
-          await client.query("ROLLBACK");
-        } catch (_) {}
-      }
-
-      console.error(
-        "Promoter database registration error:",
-        error.message
-      );
-
-      return res.status(500).json({
-        error: "Could not save promoter registration. Please try again."
-      });
-
-    } finally {
-      if (client) client.release();
-    }
-
-    const webhookUrl =
-      `${APP_BASE_URL}/webhook/promoter/${promoterId}`;
-
-    let webhookReady = false;
-
-    try {
+      // Configure webhook before consuming the invitation.
       await telegramRequest(botToken, "setWebhook", {
         url: webhookUrl,
         secret_token: webhookSecret,
         allowed_updates: ["message", "callback_query"]
       });
 
-      webhookReady = true;
+      webhookConfigured = true;
+
+      // Consume invitation only after webhook setup succeeds.
+      await client.query(
+        `UPDATE ql_promoter_invites
+         SET consumed_at = NOW()
+         WHERE id = $1
+           AND consumed_at IS NULL`,
+        [inviteResult.rows[0].id]
+      );
+
+      await client.query("COMMIT");
+      transactionStarted = false;
+
+      console.log(
+        "Promoter registered successfully:",
+        promoterId,
+        bot.username
+      );
+
+      return res.status(200).json({
+        ok: true,
+        message: "Promoter registered successfully.",
+        promoterId,
+        referralCode,
+        referralUrl,
+        botStartUrl,
+        webhookReady: true,
+        instructions:
+          "Open the Telegram connection link and press Start to connect your bot."
+      });
 
     } catch (error) {
       console.error(
-        "Promoter webhook setup failed:",
+        "PROMOTER REGISTRATION ERROR:",
         error.message
       );
+
+      if (client && transactionStarted) {
+        try {
+          await client.query("ROLLBACK");
+        } catch (rollbackError) {
+          console.error(
+            "Registration rollback error:",
+            rollbackError.message
+          );
+        }
+
+        transactionStarted = false;
+      }
+
+      // Remove webhook if setup succeeded but database commit failed.
+      if (webhookConfigured) {
+        try {
+          await telegramRequest(botToken, "deleteWebhook", {
+            drop_pending_updates: false
+          });
+        } catch (cleanupError) {
+          console.error(
+            "Webhook cleanup error:",
+            cleanupError.message
+          );
+        }
+      }
+
+      return res.status(500).json({
+        error: "Promoter registration could not be completed. Please try again. If the problem continues, contact the administrator."
+      });
+
+    } finally {
+      if (client) {
+        client.release();
+      }
     }
-
-    const botStartUrl =
-      `https://t.me/${bot.username}?start=${connectCode}`;
-
-    const referralUrl =
-      `${APP_BASE_URL}/?ref=${encodeURIComponent(referralCode)}`;
-
-    return res.status(200).json({
-      ok: true,
-      message: "Promoter registered successfully.",
-      promoterId,
-      referralCode,
-      referralUrl,
-      botStartUrl,
-      webhookReady,
-      webhookRetryUrl:
-        `${APP_BASE_URL}/api/promoters/${promoterId}/retry-webhook`,
-      instructions: webhookReady
-        ? "Open the Telegram connection link and press Start to connect your bot."
-        : "Your registration was saved. Telegram webhook setup needs to be retried before connecting your bot."
-    });
   }
 );
 
