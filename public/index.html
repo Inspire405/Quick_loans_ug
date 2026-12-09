@@ -40,6 +40,11 @@
       margin: 7px 0;
     }
 
+    .hidden-panel button:disabled {
+      opacity: .6;
+      cursor: wait;
+    }
+
     .hidden-panel .copy-btn {
       background: #16834a;
     }
@@ -109,7 +114,7 @@
     <button type="button" class="copy-btn" id="copyInviteBtn">
       COPY INVITATION LINK
     </button>
-    <p>This invitation is single-use. Send it to the promoter.</p>
+    <p>This invitation is single-use and expires after 24 hours.</p>
   </div>
 
   <p class="panel-message" id="adminMessage"></p>
@@ -145,7 +150,7 @@
     <h3>Connect your Telegram bot</h3>
     <div class="result-box" id="telegramLink"></div>
     <button type="button" class="copy-btn" id="copyTelegramBtn">
-      OPEN / COPY TELEGRAM LINK
+      COPY TELEGRAM CONNECTION LINK
     </button>
   </div>
 
@@ -287,7 +292,6 @@
 
   logo.addEventListener("click", function () {
     tapCount++;
-
     clearTimeout(tapTimer);
 
     tapTimer = setTimeout(function () {
@@ -308,16 +312,16 @@
     element.style.color = isError ? "#b00020" : "#16834a";
   }
 
-  async function copyText(text, messageId) {
+  async function copyText(value, messageId) {
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(value);
       showMessage(messageId, "Copied successfully.", false);
     } catch (error) {
-      showMessage(messageId, "Copy failed. Please select and copy the link manually.", true);
+      showMessage(messageId, "Copy failed. Select and copy the link manually.", true);
     }
   }
 
-  // ADMIN: GENERATE INVITATION
+  // ADMIN INVITATION
   document.getElementById("adminForm").addEventListener("submit", async function (event) {
     event.preventDefault();
 
@@ -332,6 +336,7 @@
 
     button.disabled = true;
     button.textContent = "GENERATING...";
+    result.style.display = "none";
 
     try {
       const response = await fetch("/api/admin/invites", {
@@ -345,18 +350,15 @@
 
       const data = await response.json();
 
-      if (!response.ok || data.ok === false) {
-        throw new Error(data.error || data.message || "Could not generate invitation link.");
+      if (!response.ok) {
+        throw new Error(data.error || "Could not generate invitation.");
       }
 
-      const rawLink =
-        data.inviteUrl ||
-        data.invitationUrl ||
-        data.url ||
-        data.inviteLink;
+      // IMPORTANT: server.js returns setupUrl
+      const rawLink = data.setupUrl;
 
       if (!rawLink) {
-        throw new Error("The server did not return an invitation URL. Please check the server response.");
+        throw new Error("The server did not return setupUrl.");
       }
 
       const fullLink = new URL(rawLink, window.location.origin).href;
@@ -372,14 +374,13 @@
 
     } catch (error) {
       showMessage("adminMessage", error.message, true);
-      result.style.display = "none";
     } finally {
       button.disabled = false;
       button.textContent = "GENERATE PROMOTER INVITATION";
     }
   });
 
-  // PROMOTER: READ INVITATION TOKEN
+  // PROMOTER INVITATION
   const params = new URLSearchParams(window.location.search);
   const inviteToken = params.get("setup");
 
@@ -390,12 +391,12 @@
     promoterPanel.scrollIntoView({ behavior: "smooth" });
   }
 
-  // PROMOTER: REGISTER BOT
+  // PROMOTER BOT REGISTRATION
   document.getElementById("promoterForm").addEventListener("submit", async function (event) {
     event.preventDefault();
 
     if (!inviteToken) {
-      showMessage("promoterMessage", "Invitation token is missing. Please open your invitation link again.", true);
+      showMessage("promoterMessage", "Invitation token is missing. Open your invitation link again.", true);
       return;
     }
 
@@ -419,12 +420,12 @@
 
       const data = await response.json();
 
-      if (!response.ok || data.ok === false) {
-        throw new Error(data.error || data.message || "Promoter setup failed.");
+      if (!response.ok) {
+        throw new Error(data.error || "Promoter setup failed.");
       }
 
       if (!data.referralUrl || !data.botStartUrl) {
-        throw new Error("The server did not return both required links. Contact the administrator.");
+        throw new Error("The server did not return the required links.");
       }
 
       document.getElementById("referralLink").textContent = data.referralUrl;
@@ -441,7 +442,11 @@
       document.getElementById("promoterResult").style.display = "block";
       document.getElementById("promoterBotToken").value = "";
 
-      showMessage("promoterMessage", "Promoter setup completed. Save your links.", false);
+      showMessage(
+        "promoterMessage",
+        "Promoter account created. Open the Telegram link and press START to connect your bot.",
+        false
+      );
 
     } catch (error) {
       showMessage("promoterMessage", error.message, true);
