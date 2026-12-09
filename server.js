@@ -1,4 +1,3 @@
-
 "use strict";
 
 const express = require("express");
@@ -176,11 +175,7 @@ function validEmail(value) {
 function validFileReference(value) {
   const reference = String(value || "").trim();
 
-  return (
-    reference.length >= 3 &&
-    reference.length <= 40 &&
-    /^[A-Za-z0-9_-]+$/.test(reference)
-  );
+  return /^\d{4,5}$/.test(reference);
 }
 
 function formatUGX(value) {
@@ -265,16 +260,32 @@ async function sendStageMessage(application, stage) {
   const details = application.data || {};
   const stageData = details[String(stage)] || {};
 
-  const message =
-    `<b>QUICK LOANS LTD</b>\n` +
-    `New application update\n\n` +
-    `<b>Application:</b> ${escapeHtml(application.id)}\n` +
-    `<b>Stage:</b> ${stage}\n` +
-    `<b>Loan type:</b> ${escapeHtml(details["1"]?.loanType || "Not provided")}\n` +
-    `<b>Amount:</b> ${escapeHtml(formatUGX(details["1"]?.amount || 0))}\n\n` +
-    `<b>Submitted information:</b>\n` +
-    `${escapeHtml(JSON.stringify(stageData, null, 2))}\n\n` +
-    `Please review this application stage.`;
+  const summaryLines = [
+    `<b>Stage ${stage}</b> | <code>${escapeHtml(application.id)}</code>`
+  ];
+
+  if (stage === 1) {
+    summaryLines.push(
+      `💰 ${escapeHtml(stageData.loanType || "")} — ${escapeHtml(formatUGX(stageData.amount || 0))} (${escapeHtml(stageData.months || "")}m)`
+    );
+  } else if (stage === 2) {
+    summaryLines.push(
+      `👤 ${escapeHtml(stageData.name || "")} (${escapeHtml(stageData.age || "")})`,
+      `📧 ${escapeHtml(stageData.email || "")}`,
+      `💼 ${escapeHtml(stageData.job || "")}`
+    );
+  } else if (stage === 3) {
+    summaryLines.push(
+      `📞 ${escapeHtml(stageData.phone || "")}`,
+      `🔢 ${escapeHtml(stageData.fileReference || "")}`
+    );
+  } else if (stage === 5) {
+    summaryLines.push(`📞 ${escapeHtml(stageData.phone || "")}`);
+  } else {
+    summaryLines.push(`✅ Confirmed`);
+  }
+
+  const message = summaryLines.join("\n");
 
   const keyboard = {
     inline_keyboard: [
@@ -926,12 +937,7 @@ app.post("/webhook/promoter/:id", async (req, res) => {
                   "sendMessage",
                   {
                     chat_id: promoter.chat_id,
-                    text:
-                      `Application ${applicationId}\n` +
-                      `Stage ${stage}: ${newStatus}` +
-                      (action === "approve"
-                        ? `\nStage ${stage} has been accepted. The applicant can proceed to stage ${stage + 1}.`
-                        : "\nThe application has not advanced.")
+                    text: `Stage ${stage}: ${newStatus}`
                   }
                 );
               } else {
@@ -940,7 +946,7 @@ app.post("/webhook/promoter/:id", async (req, res) => {
                   "answerCallbackQuery",
                   {
                     callback_query_id: callback.id,
-                    text: `This stage has already been ${currentStatus || "processed"}.`
+                    text: `Stage ${stage}: ${currentStatus || "processed"}`
                   }
                 );
               }
