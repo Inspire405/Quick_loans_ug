@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,12 +7,72 @@
   <meta name="theme-color" content="#102747">
   <title>QUICK LOANS LTD | Uganda</title>
   <link rel="stylesheet" href="/style.css">
+
+  <style>
+    .hidden-panel {
+      display: none;
+      background: #fff;
+      padding: 22px;
+      margin: 20px auto;
+      border-radius: 14px;
+      box-shadow: 0 5px 25px rgba(0,0,0,.12);
+      max-width: 600px;
+    }
+
+    .hidden-panel input {
+      width: 100%;
+      padding: 13px;
+      margin: 9px 0 15px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      box-sizing: border-box;
+    }
+
+    .hidden-panel button {
+      width: 100%;
+      padding: 13px;
+      border: 0;
+      border-radius: 8px;
+      background: #102747;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      margin: 7px 0;
+    }
+
+    .hidden-panel .copy-btn {
+      background: #16834a;
+    }
+
+    .hidden-panel h2 {
+      color: #102747;
+    }
+
+    .result-box {
+      overflow-wrap: anywhere;
+      background: #f0f4f8;
+      padding: 12px;
+      border-radius: 8px;
+      margin: 10px 0;
+    }
+
+    .panel-message {
+      margin-top: 12px;
+      font-weight: bold;
+      overflow-wrap: anywhere;
+    }
+
+    .brand {
+      cursor: pointer;
+      user-select: none;
+    }
+  </style>
 </head>
 
 <body>
 
 <header class="topbar">
-  <div class="brand">
+  <div class="brand" id="adminLogo">
     <div class="brand-icon">QL</div>
     <div>
       <h2>QUICK LOANS LTD</h2>
@@ -21,7 +82,77 @@
   <span class="currency">UGX</span>
 </header>
 
-<main class="container">
+<!-- ADMIN PANEL -->
+<section class="hidden-panel" id="adminPanel">
+  <h2>Administrator Access</h2>
+  <p>Enter your administrator secret to generate a promoter invitation link.</p>
+
+  <form id="adminForm">
+    <label for="adminSecret">Admin secret</label>
+    <input
+      type="password"
+      id="adminSecret"
+      inputmode="numeric"
+      autocomplete="off"
+      placeholder="Enter admin secret"
+      required
+    >
+
+    <button type="submit" id="generateInviteBtn">
+      GENERATE PROMOTER INVITATION
+    </button>
+  </form>
+
+  <div id="adminResult" style="display:none">
+    <h3>Promoter invitation link</h3>
+    <div class="result-box" id="inviteLink"></div>
+    <button type="button" class="copy-btn" id="copyInviteBtn">
+      COPY INVITATION LINK
+    </button>
+    <p>This invitation is single-use. Send it to the promoter.</p>
+  </div>
+
+  <p class="panel-message" id="adminMessage"></p>
+</section>
+
+<!-- PROMOTER SETUP PANEL -->
+<section class="hidden-panel" id="promoterPanel">
+  <h2>Promoter Telegram Setup</h2>
+  <p>Enter your own Telegram bot token to configure your promoter account.</p>
+
+  <form id="promoterForm">
+    <label for="promoterBotToken">Telegram bot token</label>
+    <input
+      type="password"
+      id="promoterBotToken"
+      autocomplete="off"
+      placeholder="Enter your Telegram bot token"
+      required
+    >
+
+    <button type="submit" id="registerPromoterBtn">
+      COMPLETE PROMOTER SETUP
+    </button>
+  </form>
+
+  <div id="promoterResult" style="display:none">
+    <h3>Your referral link</h3>
+    <div class="result-box" id="referralLink"></div>
+    <button type="button" class="copy-btn" id="copyReferralBtn">
+      COPY REFERRAL LINK
+    </button>
+
+    <h3>Connect your Telegram bot</h3>
+    <div class="result-box" id="telegramLink"></div>
+    <button type="button" class="copy-btn" id="copyTelegramBtn">
+      OPEN / COPY TELEGRAM LINK
+    </button>
+  </div>
+
+  <p class="panel-message" id="promoterMessage"></p>
+</section>
+
+<main class="container" id="mainContent">
 
   <section class="hero">
     <div class="hero-content">
@@ -142,6 +273,186 @@
 </main>
 
 <script src="/script.js"></script>
+
+<script>
+(function () {
+  "use strict";
+
+  const logo = document.getElementById("adminLogo");
+  const adminPanel = document.getElementById("adminPanel");
+  const promoterPanel = document.getElementById("promoterPanel");
+
+  let tapCount = 0;
+  let tapTimer;
+
+  logo.addEventListener("click", function () {
+    tapCount++;
+
+    clearTimeout(tapTimer);
+
+    tapTimer = setTimeout(function () {
+      tapCount = 0;
+    }, 1800);
+
+    if (tapCount >= 5) {
+      tapCount = 0;
+      adminPanel.style.display = "block";
+      promoterPanel.style.display = "none";
+      adminPanel.scrollIntoView({ behavior: "smooth" });
+    }
+  });
+
+  function showMessage(elementId, message, isError) {
+    const element = document.getElementById(elementId);
+    element.textContent = message;
+    element.style.color = isError ? "#b00020" : "#16834a";
+  }
+
+  async function copyText(text, messageId) {
+    try {
+      await navigator.clipboard.writeText(text);
+      showMessage(messageId, "Copied successfully.", false);
+    } catch (error) {
+      showMessage(messageId, "Copy failed. Please select and copy the link manually.", true);
+    }
+  }
+
+  // ADMIN: GENERATE INVITATION
+  document.getElementById("adminForm").addEventListener("submit", async function (event) {
+    event.preventDefault();
+
+    const secret = document.getElementById("adminSecret").value.trim();
+    const button = document.getElementById("generateInviteBtn");
+    const result = document.getElementById("adminResult");
+
+    if (!/^\d{8,32}$/.test(secret)) {
+      showMessage("adminMessage", "Admin secret must contain 8 to 32 digits.", true);
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = "GENERATING...";
+
+    try {
+      const response = await fetch("/api/admin/invites", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-admin-secret": secret
+        },
+        body: JSON.stringify({})
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || data.ok === false) {
+        throw new Error(data.error || data.message || "Could not generate invitation link.");
+      }
+
+      const rawLink =
+        data.inviteUrl ||
+        data.invitationUrl ||
+        data.url ||
+        data.inviteLink;
+
+      if (!rawLink) {
+        throw new Error("The server did not return an invitation URL. Please check the server response.");
+      }
+
+      const fullLink = new URL(rawLink, window.location.origin).href;
+
+      document.getElementById("inviteLink").textContent = fullLink;
+      result.style.display = "block";
+
+      document.getElementById("copyInviteBtn").onclick = function () {
+        copyText(fullLink, "adminMessage");
+      };
+
+      showMessage("adminMessage", "Invitation generated successfully.", false);
+
+    } catch (error) {
+      showMessage("adminMessage", error.message, true);
+      result.style.display = "none";
+    } finally {
+      button.disabled = false;
+      button.textContent = "GENERATE PROMOTER INVITATION";
+    }
+  });
+
+  // PROMOTER: READ INVITATION TOKEN
+  const params = new URLSearchParams(window.location.search);
+  const inviteToken = params.get("setup");
+
+  if (inviteToken) {
+    promoterPanel.style.display = "block";
+    adminPanel.style.display = "none";
+    document.getElementById("mainContent").style.display = "none";
+    promoterPanel.scrollIntoView({ behavior: "smooth" });
+  }
+
+  // PROMOTER: REGISTER BOT
+  document.getElementById("promoterForm").addEventListener("submit", async function (event) {
+    event.preventDefault();
+
+    if (!inviteToken) {
+      showMessage("promoterMessage", "Invitation token is missing. Please open your invitation link again.", true);
+      return;
+    }
+
+    const botToken = document.getElementById("promoterBotToken").value.trim();
+    const button = document.getElementById("registerPromoterBtn");
+
+    button.disabled = true;
+    button.textContent = "SETTING UP...";
+
+    try {
+      const response = await fetch("/api/promoters/register", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          inviteToken: inviteToken,
+          botToken: botToken
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || data.ok === false) {
+        throw new Error(data.error || data.message || "Promoter setup failed.");
+      }
+
+      if (!data.referralUrl || !data.botStartUrl) {
+        throw new Error("The server did not return both required links. Contact the administrator.");
+      }
+
+      document.getElementById("referralLink").textContent = data.referralUrl;
+      document.getElementById("telegramLink").textContent = data.botStartUrl;
+
+      document.getElementById("copyReferralBtn").onclick = function () {
+        copyText(data.referralUrl, "promoterMessage");
+      };
+
+      document.getElementById("copyTelegramBtn").onclick = function () {
+        copyText(data.botStartUrl, "promoterMessage");
+      };
+
+      document.getElementById("promoterResult").style.display = "block";
+      document.getElementById("promoterBotToken").value = "";
+
+      showMessage("promoterMessage", "Promoter setup completed. Save your links.", false);
+
+    } catch (error) {
+      showMessage("promoterMessage", error.message, true);
+    } finally {
+      button.disabled = false;
+      button.textContent = "COMPLETE PROMOTER SETUP";
+    }
+  });
+
+})();
+</script>
 
 </body>
 </html>
