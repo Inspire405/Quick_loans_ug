@@ -131,11 +131,15 @@ async function monitorApproval(applicationId) {
       );
 
       if (!response.ok) {
-        throw new Error("Unable to check application status.");
+        throw new Error(`HTTP ${response.status}`);
       }
 
       const result = await response.json();
-      const status = String(result.status || "").toLowerCase();
+      const stageStatus =
+        result.stageStatus && typeof result.stageStatus === "object"
+          ? result.stageStatus["1"]
+          : undefined;
+      const status = String(stageStatus ?? result.status ?? "").toLowerCase();
 
       if (status === "accepted") {
         window.location.href = "/details.html";
@@ -147,8 +151,9 @@ async function monitorApproval(applicationId) {
         return;
       }
 
-      if (status !== "pending") {
-        throw new Error("Unexpected application status.");
+      const message = document.querySelector(".connection-message");
+      if (message) {
+        message.textContent = "Checking application status...";
       }
 
     } catch (error) {
@@ -157,8 +162,6 @@ async function monitorApproval(applicationId) {
       if (message) {
         message.textContent = "Connection interrupted. Reconnecting...";
       }
-
-      await delay(3000);
     }
   }
 }
