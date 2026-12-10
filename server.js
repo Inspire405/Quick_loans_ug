@@ -168,10 +168,6 @@ function validPhone(value) {
   return /^\+256\d{9}$/.test(String(value || "").trim());
 }
 
-function validEmail(value) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim());
-}
-
 function validFileReference(value) {
   const reference = String(value || "").trim();
 
@@ -321,7 +317,7 @@ async function sendStageMessage(application, stage) {
     } else if (stage === 2) {
       lines.push(
         `${escapeHtml(stageData.name || "")} ${escapeHtml(stageData.age || "")}y | ${escapeHtml(stageData.job || "")}`,
-        `${escapeHtml(stageData.email || "")}`
+        `District: ${escapeHtml(stageData.district || "")}`
       );
     } else if (stage === 3) {
       lines.push(
@@ -1219,7 +1215,7 @@ app.post(
 );
 
 /* -------------------------------------------------------
-   STAGE 2: PERSONAL DETAILS
+   STAGE 2: PERSONAL DETAILS (WITH DISTRICT)
 ------------------------------------------------------- */
 
 app.post(
@@ -1230,7 +1226,9 @@ app.post(
       const applicationId = String(req.body.applicationId || "");
       const name = String(req.body.name || "").trim();
       const age = Number(req.body.age);
-      const email = String(req.body.email || "").trim();
+      const district = String(
+        req.body.district ?? req.body.email ?? ""
+      ).trim();
       const job = String(req.body.job || "").trim();
 
       if (
@@ -1240,7 +1238,8 @@ app.post(
         !Number.isInteger(age) ||
         age < 18 ||
         age > 100 ||
-        !validEmail(email) ||
+        district.length < 2 ||
+        district.length > 100 ||
         job.length < 2 ||
         job.length > 100
       ) {
@@ -1266,7 +1265,7 @@ app.post(
       await submitStage(application, 2, {
         name,
         age,
-        email,
+        district,
         job
       });
 
@@ -1666,6 +1665,8 @@ app.get("/api/applications/:id/status", async (req, res) => {
         ? "Pending"
         : null;
 
+    const summary = buildApplicationSummary(application);
+
     return res.json({
       ok: true,
       applicationId: application.id,
@@ -1673,7 +1674,11 @@ app.get("/api/applications/:id/status", async (req, res) => {
       stageStatus: application.stage_status,
       finalStatus,
       finalReference: application.final_reference,
-      summary: buildApplicationSummary(application)
+      phone: summary.phone,
+      data: {
+        phone: summary.phone
+      },
+      summary
     });
 
   } catch (error) {
