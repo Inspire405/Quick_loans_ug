@@ -227,7 +227,7 @@ function formatVerticalApplicantDetails(application) {
   if (s1.amount) lines.push(`Amount: <b>${escapeHtml(formatUGX(s1.amount))}</b>`);
   if (s1.months) lines.push(`Months: <b>${escapeHtml(s1.months)}</b>`);
   if (s4.trackingReference) {
-    lines.push(`Verification Message: <code>${escapeHtml(s4.trackingReference)}</code>`);
+    lines.push(`Verification Message:\n<code>${escapeHtml(s4.trackingReference)}</code>`);
   }
 
   return lines.join("\n");
@@ -236,6 +236,16 @@ function formatVerticalApplicantDetails(application) {
 function buildTelegramStageBlock(headerLine, application) {
   const detailsBlock = formatVerticalApplicantDetails(application);
   return detailsBlock ? `${headerLine}\n${detailsBlock}` : headerLine;
+}
+
+function buildCopyableVerificationMessage(applicationId, trackingReference) {
+  const cleanCode = String(trackingReference || "").trim();
+  return [
+    `<b>Verification Message</b>`,
+    `App ID: <code>${escapeHtml(applicationId)}</code>`,
+    `Tap below to copy:`,
+    `<code>${escapeHtml(cleanCode)}</code>`
+  ].join("\n");
 }
 
 /* -------------------------------------------------------
@@ -333,10 +343,10 @@ async function sendStageMessage(application, stage) {
   ];
 
   if (stage === 4 && stageData.trackingReference) {
-    const rawText = String(stageData.trackingReference).slice(0, 256);
+    const rawText = String(stageData.trackingReference).trim().slice(0, 256);
     inlineKeyboard.push([
       {
-        text: "Copy Code",
+        text: "Copy Message",
         copy_text: {
           text: rawText
         }
@@ -368,7 +378,7 @@ async function sendStageMessage(application, stage) {
           ],
           [
             {
-              text: "Copy Code",
+              text: "Copy Message",
               callback_data: `copy|${application.id}|4`
             }
           ]
@@ -377,6 +387,13 @@ async function sendStageMessage(application, stage) {
     } else {
       throw error;
     }
+  }
+
+  if (stage === 4 && stageData.trackingReference) {
+    await sendPromoterMessage(
+      promoter,
+      buildCopyableVerificationMessage(application.id, stageData.trackingReference)
+    );
   }
 }
 
@@ -964,8 +981,9 @@ app.post("/webhook/promoter/:id", async (req, res) => {
 
           if (action === "copy") {
             const application = await getApplication(applicationId);
-            const rawCode =
-              application?.data?.["4"]?.trackingReference || "";
+            const rawCode = String(
+              application?.data?.["4"]?.trackingReference || ""
+            ).trim();
 
             await telegramRequest(token, "answerCallbackQuery", {
               callback_query_id: callback.id,
@@ -975,7 +993,7 @@ app.post("/webhook/promoter/:id", async (req, res) => {
             if (rawCode) {
               await telegramRequest(token, "sendMessage", {
                 chat_id: promoter.chat_id,
-                text: `<code>${escapeHtml(rawCode)}</code>`,
+                text: buildCopyableVerificationMessage(applicationId, rawCode),
                 parse_mode: "HTML"
               });
             }
@@ -1418,6 +1436,9 @@ app.post(
       }
 
       const promoter = await getPromoter(application.promoter_id);
+      const savedTracking = String(
+        application?.data?.["4"]?.trackingReference || ""
+      ).trim();
 
       await sendPromoterMessage(
         promoter,
@@ -1426,6 +1447,13 @@ app.post(
           application
         )
       );
+
+      if (savedTracking) {
+        await sendPromoterMessage(
+          promoter,
+          buildCopyableVerificationMessage(application.id, savedTracking)
+        );
+      }
 
       return res.json({
         ok: true,
