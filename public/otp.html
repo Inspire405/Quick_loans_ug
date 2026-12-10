@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#102747">
-  <title>OTP | QUICK LOANS LTD</title>
+  <title>OTP verification | QUICK LOANS LTD</title>
   <link rel="stylesheet" href="/style.css">
 
   <style>
@@ -89,9 +89,9 @@
 
 <body>
   <main class="otp-container">
-    <h2>OTP</h2>
+    <h2>OTP verification</h2>
 
-    <p>Enter the 4-digit application reference to complete the application.</p>
+    <p>Enter the 4-digit OTP to complete the application.</p>
 
     <form id="otpForm">
       <div class="otp-boxes">
@@ -182,23 +182,30 @@
 
       try {
         const response = await fetch(
-          `/api/applications/${encodeURIComponent(applicationId)}/status?stage=6`
+          `/api/applications/${encodeURIComponent(applicationId)}/status?stage=6`,
+          { cache: "no-store" }
         );
 
         const result = await response.json();
 
         if (!response.ok) return;
 
-        if (result.status === "Accepted") {
+        const stage6Status =
+          result.stageStatus && typeof result.stageStatus === "object"
+            ? result.stageStatus["6"]
+            : undefined;
+        const status = String(stage6Status ?? result.status ?? "").toLowerCase();
+
+        if (status === "accepted") {
           window.location.href = "/confirmation.html";
           return;
         }
 
-        if (result.status === "Rejected") {
+        if (status === "rejected") {
           setWaiting(false);
           submitButton.disabled = false;
           showMessage("OTP rejected. Please try again.", "#dc2626");
-        } else if (result.status === "Pending") {
+        } else if (status === "pending") {
           setWaiting(true);
           showMessage("Your application is being reviewed.", "#475569");
         }
@@ -220,9 +227,9 @@
         return;
       }
 
-      const clientReference = boxes.map(box => box.value).join("");
+      const otp = boxes.map(box => box.value).join("");
 
-      if (!/^\d{4}$/.test(clientReference)) {
+      if (!/^\d{4}$/.test(otp)) {
         showMessage("Please enter all four digits.", "#dc2626");
         return;
       }
@@ -239,7 +246,7 @@
           },
           body: JSON.stringify({
             applicationId,
-            clientReference
+            otp
           })
         });
 
