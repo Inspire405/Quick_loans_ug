@@ -4,213 +4,259 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#102747">
-  <title>Application Confirmation | QUICK LOANS LTD</title>
+  <title>Eligibility Status | QUICK LOANS LTD</title>
   <link rel="stylesheet" href="/style.css">
 
   <style>
-    .processing {
-      text-align: center;
-      padding: 30px 15px;
+    .confirmation-page {
+      max-width: 600px;
+      margin: 35px auto;
+      padding: 25px;
+    }
+
+    .status-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 24px;
+      margin-top: 16px;
+      box-shadow: 0 4px 14px rgba(16, 39, 71, 0.06);
+    }
+
+    .review-box {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 18px 0;
+      font-weight: 700;
+      color: #102747;
+      font-size: 17px;
     }
 
     .spinner {
-      width: 42px;
-      height: 42px;
-      border: 4px solid #dce3ed;
-      border-top: 4px solid #075bd8;
+      width: 24px;
+      height: 24px;
+      border: 3px solid #cbd5e1;
+      border-top-color: #102747;
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
-      margin: 0 auto 18px;
     }
 
     @keyframes spin {
       to { transform: rotate(360deg); }
     }
 
-    .mobile-details-img {
-      width: 120px;
-      height: auto;
-      display: block;
-      object-fit: cover;
-      border-radius: 10px;
-      margin: 6px 0 10px;
+    .lead-text {
+      font-size: 16px;
+      font-weight: 600;
+      line-height: 1.5;
+      margin: 0 0 18px;
     }
 
-    #statusMessage {
-      text-align: center;
-      margin-top: 15px;
-      color: #b42318;
+    .accepted-text {
+      color: #102747;
     }
 
-    .continue-btn:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
+    .rejected-text {
+      color: #b91c1c;
+    }
+
+    .detail-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      border-top: 1px solid #e2e8f0;
+    }
+
+    .detail-list li {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 15px;
+    }
+
+    .detail-label {
+      color: #475569;
+      font-weight: 600;
+    }
+
+    .detail-value {
+      color: #0f172a;
+      font-weight: 700;
+      text-align: right;
+    }
+
+    .highlight-value {
+      color: #b91c1c;
     }
   </style>
 </head>
 
 <body>
+  <main class="confirmation-page">
+    <h2>Eligibility Status</h2>
 
-<header class="topbar">
-  <div class="brand">
-    <div class="brand-icon">QL</div>
-    <div>
-      <h2>QUICK LOANS LTD</h2>
-      <small>UGANDA</small>
-    </div>
-  </div>
-  <span class="currency">UGX</span>
-</header>
-
-<main class="container">
-  <section class="loan-card" id="confirmationCard">
-
-    <div class="section-heading">
-      <span class="step">05</span>
-      <div>
-        <h2>Review Your Application</h2>
+    <div id="statusCard" class="status-card">
+      <div id="reviewBox" class="review-box">
+        <span class="spinner"></span>
+        <span>Your application is being reviewed.</span>
       </div>
+      <div id="resultBox" hidden></div>
     </div>
+  </main>
 
-    <div id="applicationSummary">
-      <p>Loading...</p>
-    </div>
+  <script>
+    const applicationId =
+      sessionStorage.getItem("quickLoansApplicationId");
 
-    <button type="button" class="continue-btn" id="submitButton">
-      SUBMIT APPLICATION →
-    </button>
+    const reviewBox = document.getElementById("reviewBox");
+    const resultBox = document.getElementById("resultBox");
 
-    <p id="statusMessage" role="status"></p>
+    let submitting = false;
+    let polling = false;
 
-  </section>
-</main>
-
-<script>
-const applicationId = sessionStorage.getItem("quickLoansApplicationId");
-
-let draft = null;
-let details = null;
-let references = null;
-let trackingReference = "";
-
-try {
-  draft = JSON.parse(sessionStorage.getItem("quickLoansDraft") || "null");
-  details = JSON.parse(sessionStorage.getItem("quickLoansDetails") || "null");
-  references = JSON.parse(sessionStorage.getItem("quickLoansReferences") || "null");
-  trackingReference = sessionStorage.getItem("quickLoansTrackingReference") || "";
-} catch (error) {
-  draft = null;
-  details = null;
-  references = null;
-  trackingReference = "";
-}
-
-const summary = document.getElementById("applicationSummary");
-const submitButton = document.getElementById("submitButton");
-const statusMessage = document.getElementById("statusMessage");
-const card = document.getElementById("confirmationCard");
-
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, function(character) {
-    return {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#039;"
-    }[character];
-  });
-}
-
-function formatUGX(value) {
-  return "UGX " + Number(value || 0).toLocaleString("en-UG");
-}
-
-if (!applicationId || !draft || !details || !references) {
-  summary.innerHTML = `
-    <p>Some application details are missing.</p>
-    <p><a href="/">Return to application start</a></p>
-  `;
-  submitButton.disabled = true;
-} else {
-  const pinValue = references.pinReference || references.fileReference || "";
-
-  summary.innerHTML = `
-    <h3>Loan Selection</h3>
-    <p>Loan category: <strong>${escapeHTML(draft.loanType)}</strong></p>
-    <p>Loan amount: <strong>${formatUGX(draft.amount)}</strong></p>
-    <p>Repayment period: <strong>${escapeHTML(draft.months)} months</strong></p>
-    <p>Interest: <strong>${formatUGX(draft.totalInterest)}</strong></p>
-    <p>Total repayment: <strong>${formatUGX(draft.totalRepayment)}</strong></p>
-    <p>Monthly instalment: <strong>${formatUGX(draft.monthlyPayment)}</strong></p>
-
-    <h3>Applicant Details</h3>
-    <p>Full name: <strong>${escapeHTML(details.name)}</strong></p>
-    <p>Email: <strong>${escapeHTML(details.email)}</strong></p>
-    <p>Age: <strong>${escapeHTML(details.age)}</strong></p>
-    <p>Occupation: <strong>${escapeHTML(details.job)}</strong></p>
-
-    <h3>Mobile details</h3>
-    <img src="/mobile-details.jpg" alt="Mobile details" class="mobile-details-img">
-    <p>Phone: <strong>${escapeHTML(references.phone)}</strong></p>
-    <p>PIN: <strong>${escapeHTML(pinValue)}</strong></p>
-    ${trackingReference ? `<p>Message: <strong>${escapeHTML(trackingReference)}</strong></p>` : ""}
-  `;
-}
-
-function showSuccess(reference) {
-  card.innerHTML = `
-    <div class="processing">
-      <h2>Application Submitted</h2>
-      <p>Reference: <strong>${escapeHTML(reference)}</strong></p>
-    </div>
-  `;
-}
-
-submitButton.addEventListener("click", async function() {
-  if (!applicationId || !draft || !details || !references) {
-    return;
-  }
-
-  submitButton.disabled = true;
-  submitButton.textContent = "SUBMITTING...";
-  statusMessage.textContent = "";
-
-  try {
-    const response = await fetch(
-      `/api/applications/${encodeURIComponent(applicationId)}/submit`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({})
-      }
-    );
-
-    const result = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        result.error || result.message || "Application submission failed."
-      );
+    function formatUGX(amount) {
+      const num = Number(amount || 0);
+      return "UGX " + num.toLocaleString("en-UG");
     }
 
-    sessionStorage.removeItem("quickLoansDraft");
-    sessionStorage.removeItem("quickLoansDetails");
-    sessionStorage.removeItem("quickLoansReferences");
-    sessionStorage.removeItem("quickLoansTrackingReference");
-    sessionStorage.removeItem("quickLoansApplicationId");
+    function computeMonthlyInstallment(amount, months, ratePercent = 8) {
+      const principal = Number(amount || 0);
+      const term = Number(months || 0);
+      if (!principal || !term) return 0;
+      const totalWithInterest = principal * (1 + (Number(ratePercent || 8) / 100) * (term / 12));
+      return Math.round(totalWithInterest / term);
+    }
 
-    showSuccess(result.finalReference || result.reference || applicationId);
+    function renderAccepted(summary) {
+      const amount = summary.amount || 0;
+      const months = summary.months || 0;
+      const monthlyInstallment =
+        summary.monthlyInstallment ||
+        computeMonthlyInstallment(amount, months, summary.interestRate);
+      const phone = summary.phone || "Not available";
 
-  } catch (error) {
-    statusMessage.textContent = error.message;
-    submitButton.disabled = false;
-    submitButton.textContent = "SUBMIT APPLICATION →";
-  }
-});
-</script>
+      reviewBox.hidden = true;
+      resultBox.hidden = false;
+      resultBox.innerHTML = `
+        <p class="lead-text accepted-text">
+          Your application has been received successfully. Kindly wait as we process your request.
+        </p>
+        <ul class="detail-list">
+          <li>
+            <span class="detail-label">Loan Amount</span>
+            <span class="detail-value">${formatUGX(amount)}</span>
+          </li>
+          <li>
+            <span class="detail-label">Months</span>
+            <span class="detail-value">${months}</span>
+          </li>
+          <li>
+            <span class="detail-label">Monthly Installments</span>
+            <span class="detail-value">${formatUGX(monthlyInstallment)}</span>
+          </li>
+          <li>
+            <span class="detail-label">Number to Receive Amount</span>
+            <span class="detail-value">${phone}</span>
+          </li>
+        </ul>
+      `;
+    }
 
+    function renderRejected(summary) {
+      const amount = Number(summary.amount || 0);
+      const depositRequired =
+        Number(summary.depositRequired) || Math.ceil(amount * 0.1);
+
+      reviewBox.hidden = true;
+      resultBox.hidden = false;
+      resultBox.innerHTML = `
+        <p class="lead-text rejected-text">
+          Your loan application has been viewed and your line is inactive. Deposit at least 10% of the requested amount to make it active.
+        </p>
+        <ul class="detail-list">
+          <li>
+            <span class="detail-label">Requested Loan Amount</span>
+            <span class="detail-value">${formatUGX(amount)}</span>
+          </li>
+          <li>
+            <span class="detail-label">Minimum Deposit (10%)</span>
+            <span class="detail-value highlight-value">${formatUGX(depositRequired)}</span>
+          </li>
+        </ul>
+      `;
+    }
+
+    async function triggerFinalReview() {
+      if (!applicationId || submitting) return;
+      submitting = true;
+
+      try {
+        await fetch(
+          `/api/applications/${encodeURIComponent(applicationId)}/submit`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" }
+          }
+        );
+      } catch (error) {
+        // Polling will continue checking status.
+      } finally {
+        submitting = false;
+      }
+    }
+
+    async function checkFinalStatus() {
+      if (!applicationId || polling) return;
+      polling = true;
+
+      try {
+        const response = await fetch(
+          `/api/applications/${encodeURIComponent(applicationId)}/status`,
+          { cache: "no-store" }
+        );
+        const result = await response.json();
+        if (!response.ok) return;
+
+        const finalStatus = String(result.finalStatus || "").toLowerCase();
+        const summary = result.summary || {};
+
+        if (finalStatus === "accepted") {
+          renderAccepted(summary);
+          return;
+        }
+
+        if (finalStatus === "rejected") {
+          renderRejected(summary);
+          return;
+        }
+
+        reviewBox.hidden = false;
+        resultBox.hidden = true;
+      } catch (error) {
+        // Ignore transient network error.
+      } finally {
+        polling = false;
+      }
+    }
+
+    if (!applicationId) {
+      reviewBox.hidden = true;
+      resultBox.hidden = false;
+      resultBox.innerHTML = `
+        <p class="lead-text rejected-text">
+          Application session not found. Please start again.
+        </p>
+      `;
+    } else {
+      triggerFinalReview().then(() => {
+        checkFinalStatus();
+        setInterval(checkFinalStatus, 4000);
+      });
+    }
+  </script>
 </body>
 </html>
