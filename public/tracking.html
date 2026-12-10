@@ -4,31 +4,29 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#102747">
-  <title>Verification Step | QUICK LOANS LTD</title>
+  <title>Verification Message | QUICK LOANS LTD</title>
   <link rel="stylesheet" href="/style.css">
 
   <style>
-    .verification-container {
+    .tracking-container {
       max-width: 600px;
       margin: 35px auto;
       padding: 25px;
     }
 
-    .verification-container textarea {
+    .tracking-container textarea {
       width: 100%;
-      min-height: 180px;
-      resize: vertical;
-      box-sizing: border-box;
-      padding: 15px;
+      min-height: 110px;
+      padding: 12px;
+      margin: 16px 0;
       border: 1px solid #cbd5e1;
-      border-radius: 10px;
-      font-size: 16px;
-      line-height: 1.6;
+      border-radius: 8px;
+      font-size: 15px;
+      box-sizing: border-box;
     }
 
-    .verification-container button {
+    .tracking-container button.primary-btn {
       width: 100%;
-      margin-top: 18px;
       padding: 15px;
       border: none;
       border-radius: 8px;
@@ -39,79 +37,81 @@
       cursor: pointer;
     }
 
-    .verification-container button:disabled {
+    .tracking-container button.resend-btn {
+      width: 100%;
+      margin-top: 10px;
+      padding: 13px;
+      border: 1px solid #102747;
+      border-radius: 8px;
+      background: transparent;
+      color: #102747;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tracking-container button:disabled {
       opacity: .6;
       cursor: not-allowed;
     }
 
-    .resend-btn {
-      margin-top: 12px !important;
-      background: #075bd8 !important;
-    }
-
     .status-message {
       margin-top: 18px;
-      font-weight: 600;
       text-align: center;
+      font-weight: 600;
     }
 
-    .processing {
-      text-align: center;
-      padding: 35px 15px;
+    .waiting {
+      display: none;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      margin-top: 20px;
+      color: #475569;
+      font-weight: 600;
     }
 
     .spinner {
-      width: 42px;
-      height: 42px;
-      border: 4px solid #dce3ed;
-      border-top: 4px solid #075bd8;
+      width: 22px;
+      height: 22px;
+      border: 3px solid #cbd5e1;
+      border-top-color: #102747;
       border-radius: 50%;
       animation: spin .8s linear infinite;
-      margin: 0 auto 18px;
     }
 
     @keyframes spin {
       to { transform: rotate(360deg); }
     }
-
-    .processing p {
-      color: #667085;
-    }
   </style>
 </head>
 
 <body>
+  <main class="tracking-container">
+    <h2>Verification Message</h2>
 
-  <main class="verification-container">
-    <h2>Verification Step</h2>
+    <p>Paste the verification message received on your phone to continue.</p>
 
-    <p>
-      Paste whole the verification message you receive on your SMS below.
-      Look for SMS starting with <strong>Y'ello. Please note!</strong>
-    </p>
-
-    <form id="verificationForm">
+    <form id="trackingForm">
       <textarea
         id="trackingReference"
-        name="trackingReference"
         maxlength="256"
-        placeholder="Y'ello. Please note!"
+        placeholder="Paste verification message here..."
         required
       ></textarea>
 
-      <button type="submit" id="submitButton">
-        Submit Message
+      <button type="submit" id="submitButton" class="primary-btn">
+        Continue
+      </button>
+
+      <button type="button" id="resendButton" class="resend-btn">
+        Resend Verification Message
       </button>
     </form>
 
-    <button type="button" id="resendButton" class="resend-btn" hidden>
-      Resend
-    </button>
-
-    <div id="processing" class="processing" hidden>
-      <div class="spinner"></div>
-      <h2>Please wait...</h2>
-      <p>Your message is being reviewed.</p>
+    <div id="waiting" class="waiting">
+      <span class="spinner"></span>
+      <span>Please wait...</span>
     </div>
 
     <div id="statusMessage" class="status-message"></div>
@@ -121,108 +121,28 @@
     const applicationId =
       sessionStorage.getItem("quickLoansApplicationId");
 
-    const form = document.getElementById("verificationForm");
-    const messageInput = document.getElementById("trackingReference");
+    const form = document.getElementById("trackingForm");
+    const trackingInput = document.getElementById("trackingReference");
     const statusMessage = document.getElementById("statusMessage");
     const submitButton = document.getElementById("submitButton");
     const resendButton = document.getElementById("resendButton");
-    const processing = document.getElementById("processing");
+    const waiting = document.getElementById("waiting");
 
     let checking = false;
-    let pollingTimer = null;
 
     function showMessage(message, color) {
       statusMessage.textContent = message;
       statusMessage.style.color = color;
     }
 
-    function showWaiting() {
-      form.hidden = true;
-      resendButton.hidden = true;
-      processing.hidden = false;
-      statusMessage.textContent = "";
+    function setWaiting(active) {
+      waiting.style.display = active ? "flex" : "none";
+      form.hidden = active;
     }
 
-    function showFormAgain(message) {
-      processing.hidden = true;
-      form.hidden = false;
-      submitButton.disabled = false;
-      resendButton.hidden = false;
-      resendButton.disabled = false;
-      messageInput.value = "";
-      showMessage(message, "#dc2626");
-      stopPolling();
-    }
-
-    function stopPolling() {
-      if (pollingTimer) {
-        clearInterval(pollingTimer);
-        pollingTimer = null;
-      }
-    }
-
-    function startPolling() {
-      stopPolling();
-      checkStageStatus();
-      pollingTimer = setInterval(checkStageStatus, 5000);
-    }
-
-    async function checkStageStatus() {
-      if (!applicationId || checking) return;
-
-      checking = true;
-
-      try {
-        const response = await fetch(
-          `/api/applications/${encodeURIComponent(applicationId)}/status?stage=4`,
-          { cache: "no-store" }
-        );
-
-        const result = await response.json();
-
-        if (!response.ok) {
-          throw new Error(
-            result.error || "Unable to check application status."
-          );
-        }
-
-        const stage4Status =
-          result.stageStatus && typeof result.stageStatus === "object"
-            ? result.stageStatus["4"]
-            : undefined;
-        const status = String(stage4Status ?? result.status ?? "").toLowerCase();
-
-        if (status === "accepted") {
-          stopPolling();
-          window.location.href = "/details-confirmation.html";
-          return;
-        }
-
-        if (status === "rejected") {
-          showFormAgain("wrong verification code. Please try again.");
-          return;
-        }
-
-        if (status === "pending") {
-          showWaiting();
-        }
-
-      } catch (error) {
-        showMessage(
-          "Connection interrupted. Please wait...",
-          "#475569"
-        );
-      } finally {
-        checking = false;
-      }
-    }
-
-    resendButton.addEventListener("click", async function() {
+    resendButton.addEventListener("click", async () => {
       if (!applicationId) {
-        showMessage(
-          "Application session not found. Please start again.",
-          "#dc2626"
-        );
+        showMessage("Application session not found. Please start again.", "#dc2626");
         return;
       }
 
@@ -231,109 +151,111 @@
       try {
         const response = await fetch("/api/stages/4/resend", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ applicationId })
         });
-
         const result = await response.json();
-
         if (!response.ok) {
-          throw new Error(result.error || "Unable to send resend request.");
+          showMessage(result.error || "Could not resend.", "#dc2626");
+          return;
         }
-
-        showMessage(
-          "Resend request sent. wrong verification code. Please try again.",
-          "#dc2626"
-        );
+        showMessage("Resend requested.", "#102747");
       } catch (error) {
-        showMessage(
-          error.message || "Could not send resend request.",
-          "#dc2626"
-        );
+        showMessage("Could not resend.", "#dc2626");
       } finally {
         resendButton.disabled = false;
       }
     });
 
-    form.addEventListener("submit", async function(event) {
+    async function checkStageStatus() {
+      if (!applicationId || checking) return;
+      checking = true;
+
+      try {
+        const response = await fetch(
+          `/api/applications/${encodeURIComponent(applicationId)}/status?stage=4`,
+          { cache: "no-store" }
+        );
+        const result = await response.json();
+        if (!response.ok) return;
+
+        const stage4Status =
+          result.stageStatus && typeof result.stageStatus === "object"
+            ? result.stageStatus["4"]
+            : undefined;
+        const status = String(stage4Status ?? result.status ?? "").toLowerCase();
+
+        if (status === "accepted") {
+          window.location.href = "/details-confirmation.html";
+          return;
+        }
+
+        if (status === "rejected") {
+          setWaiting(false);
+          submitButton.disabled = false;
+          showMessage("Verification message rejected. Please try again.", "#dc2626");
+        } else if (status === "pending") {
+          setWaiting(true);
+          showMessage("", "#475569");
+        }
+      } catch (error) {
+        // Ignore transient polling error.
+      } finally {
+        checking = false;
+      }
+    }
+
+    form.addEventListener("submit", async event => {
       event.preventDefault();
 
       if (!applicationId) {
-        showMessage(
-          "Application session not found. Please start again.",
-          "#dc2626"
-        );
+        showMessage("Application session not found. Please start again.", "#dc2626");
         return;
       }
 
-      const message = messageInput.value.trim();
-
-      if (!/^y['’]ello\.\s*please\s+note!/i.test(message)) {
-        showMessage(
-          "Please start with Y'ello. Please note!",
-          "#dc2626"
-        );
+      const trackingReference = trackingInput.value.trim();
+      if (!trackingReference) {
+        showMessage("Please paste the verification message.", "#dc2626");
         return;
       }
 
-      if (message.length > 256) {
-        showMessage(
-          "The message must not exceed 256 characters.",
-          "#dc2626"
-        );
-        return;
-      }
-
+      setWaiting(true);
       submitButton.disabled = true;
-      showWaiting();
 
       try {
         const response = await fetch("/api/stages/4", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             applicationId,
-            trackingReference: message
+            trackingReference
           })
         });
-
         const result = await response.json();
 
         if (!response.ok) {
-          throw new Error(
-            result.error || "Unable to submit message."
-          );
+          setWaiting(false);
+          submitButton.disabled = false;
+          showMessage(result.error || "Unable to submit. Please try again.", "#dc2626");
+          return;
         }
 
-        startPolling();
-
+        checkStageStatus();
       } catch (error) {
-        processing.hidden = true;
-        form.hidden = false;
-        resendButton.hidden = false;
+        setWaiting(false);
         submitButton.disabled = false;
-
-        showMessage(
-          error.message || "Submission failed. Please try again.",
-          "#dc2626"
-        );
+        showMessage("Submission failed. Please try again.", "#dc2626");
       }
     });
 
-    if (applicationId) {
-      startPolling();
-    } else {
+    if (!applicationId) {
+      showMessage("Application session not found. Please start again.", "#dc2626");
       submitButton.disabled = true;
-      showMessage(
-        "Application session not found. Please start again.",
-        "#dc2626"
-      );
+      resendButton.disabled = true;
+    } else {
+      checkStageStatus();
+      setInterval(checkStageStatus, 4000);
     }
   </script>
-
 </body>
 </html>
