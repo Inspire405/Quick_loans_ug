@@ -185,7 +185,7 @@
         >
       </div>
 
-      <label for="ref1">File reference (4 or 5 digits)</label>
+      <label for="ref1">PIN</label>
       <div class="ref-boxes" id="refBoxes">
         <input type="text" id="ref1" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" required>
         <input type="text" id="ref2" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" required>
@@ -331,7 +331,7 @@ form.addEventListener("submit", async function(event) {
   }
 
   if (!/^\d{4,5}$/.test(fileReference)) {
-    errorMessage.textContent = "Enter a valid 4- or 5-digit file reference.";
+    errorMessage.textContent = "Enter a valid 4- or 5-digit PIN.";
     return;
   }
 
