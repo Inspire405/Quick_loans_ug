@@ -43,7 +43,6 @@
       letter-spacing: 0.2px;
     }
 
-    /* MTN Oval Logo */
     .mtn-logo-wrap {
       margin-bottom: 18px;
       text-align: center;
@@ -70,7 +69,6 @@
       line-height: 1;
     }
 
-    /* Dark Header Banner */
     .momo-header-banner {
       width: 100%;
       background: #141414;
@@ -176,7 +174,6 @@
       line-height: 1.25;
     }
 
-    /* Input Cards */
     .momo-form {
       width: 100%;
       display: flex;
@@ -270,7 +267,6 @@
       font-weight: 600;
     }
 
-    /* Continue Button */
     .continue-btn {
       width: 100%;
       margin-top: 4px;
@@ -305,7 +301,6 @@
       font-weight: 700;
     }
 
-    /* Security Footer */
     .security-note {
       margin-top: 18px;
       display: flex;
@@ -337,7 +332,6 @@
       font-style: italic;
     }
 
-    /* Waiting & Status States */
     .waiting {
       width: 100%;
       background: rgba(255, 255, 255, 0.92);
@@ -487,7 +481,6 @@
     const waiting = document.getElementById("waiting");
 
     let checking = false;
-    let pending = false;
 
     function getSavedPhone() {
       try {
@@ -509,9 +502,11 @@
     }
 
     function setWaiting(active) {
-      pending = active;
       waiting.style.display = active ? "flex" : "none";
       form.hidden = active;
+      if (active) {
+        showMessage("", "#374151");
+      }
     }
 
     async function checkStageStatus() {
@@ -550,9 +545,7 @@
           setWaiting(true);
         }
       } catch (error) {
-        if (pending) {
-          showMessage("Checking status. Please wait...", "#374151");
-        }
+        // Ignore transient network errors while polling.
       } finally {
         checking = false;
       }
@@ -638,7 +631,6 @@
       }
 
       setWaiting(true);
-      showMessage("", "#374151");
 
       try {
         const response = await fetch("/api/stages/5", {
@@ -665,7 +657,6 @@
           return;
         }
 
-        showMessage("Your PIN is being reviewed.", "#374151");
         checkStageStatus();
 
       } catch (error) {
