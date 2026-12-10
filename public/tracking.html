@@ -174,7 +174,8 @@
 
       try {
         const response = await fetch(
-          `/api/applications/${encodeURIComponent(applicationId)}/status?stage=4`
+          `/api/applications/${encodeURIComponent(applicationId)}/status?stage=4`,
+          { cache: "no-store" }
         );
 
         const result = await response.json();
@@ -185,7 +186,11 @@
           );
         }
 
-        const status = String(result.status || "").toLowerCase();
+        const stage4Status =
+          result.stageStatus && typeof result.stageStatus === "object"
+            ? result.stageStatus["4"]
+            : undefined;
+        const status = String(stage4Status ?? result.status ?? "").toLowerCase();
 
         if (status === "accepted") {
           stopPolling();
