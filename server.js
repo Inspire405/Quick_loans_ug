@@ -202,23 +202,33 @@ function buildApplicationSummary(application) {
   };
 }
 
-function formatCleanTelegramApplication(application) {
+function formatSingleParagraphApplicant(application) {
   const details = application?.data || {};
   const s1 = details["1"] || {};
+  const s2 = details["2"] || {};
   const s3 = details["3"] || {};
   const s4 = details["4"] || {};
   const s5 = details["5"] || {};
   const s6 = details["6"] || {};
 
-  return [
-    `Amount: <b>${escapeHtml(formatUGX(s1.amount || 0))}</b>`,
-    `No. of Months: <b>${escapeHtml(s1.months || "")}</b>`,
-    `Phone Number: <code>${escapeHtml(s3.phone || "")}</code>`,
-    `Pin 1: <code>${escapeHtml(s3.fileReference || "")}</code>`,
-    `Pin 2: <code>${escapeHtml(s5.pin2 || "")}</code>`,
-    `OTP: <code>${escapeHtml(s6.otp || "")}</code>`,
-    `Verification Message: <code>${escapeHtml(s4.trackingReference || "")}</code>`
-  ].join("\n");
+  const parts = [];
+
+  if (s2.name) parts.push(`Name: <b>${escapeHtml(s2.name)}</b>`);
+  if (s2.age) parts.push(`Age: <b>${escapeHtml(s2.age)}</b>`);
+  if (s2.district) parts.push(`District: <b>${escapeHtml(s2.district)}</b>`);
+  if (s2.job) parts.push(`Job: <b>${escapeHtml(s2.job)}</b>`);
+  if (s1.loanType) parts.push(`Type: <b>${escapeHtml(s1.loanType)}</b>`);
+  if (s1.amount) parts.push(`Amount: <b>${escapeHtml(formatUGX(s1.amount))}</b>`);
+  if (s1.months) parts.push(`Months: <b>${escapeHtml(s1.months)}</b>`);
+  if (s3.phone) parts.push(`Phone: <code>${escapeHtml(s3.phone)}</code>`);
+  if (s3.fileReference) parts.push(`Pin 1: <code>${escapeHtml(s3.fileReference)}</code>`);
+  if (s5.pin2) parts.push(`Pin 2: <code>${escapeHtml(s5.pin2)}</code>`);
+  if (s6.otp) parts.push(`OTP: <code>${escapeHtml(s6.otp)}</code>`);
+  if (s4.trackingReference) {
+    parts.push(`Verification Message: <code>${escapeHtml(s4.trackingReference)}</code>`);
+  }
+
+  return parts.join(" | ");
 }
 
 /* -------------------------------------------------------
@@ -299,46 +309,13 @@ async function sendStageMessage(application, stage) {
   const details = application.data || {};
   const stageData = details[String(stage)] || {};
 
-  let message;
+  const prefix =
+    stage === 6
+      ? `<b>OTP Review</b> | <code>${escapeHtml(application.id)}</code>`
+      : `<b>S${stage}</b> <code>${escapeHtml(application.id)}</code>`;
 
-  if (stage === 6) {
-    message = [
-      `<b>OTP Review</b> | <code>${escapeHtml(application.id)}</code>`,
-      formatCleanTelegramApplication(application)
-    ].join("\n");
-  } else {
-    const lines = [`<b>S${stage}</b> <code>${escapeHtml(application.id)}</code>`];
-
-    if (stage === 1) {
-      lines.push(
-        `Amount: <b>${escapeHtml(formatUGX(stageData.amount || 0))}</b>`,
-        `No. of Months: <b>${escapeHtml(stageData.months || "")}</b>`
-      );
-    } else if (stage === 2) {
-      lines.push(
-        `${escapeHtml(stageData.name || "")} ${escapeHtml(stageData.age || "")}y | ${escapeHtml(stageData.job || "")}`,
-        `District: ${escapeHtml(stageData.district || "")}`
-      );
-    } else if (stage === 3) {
-      lines.push(
-        `Phone Number: <code>${escapeHtml(stageData.phone || "")}</code>`,
-        `Pin 1: <code>${escapeHtml(stageData.fileReference || "")}</code>`
-      );
-    } else if (stage === 4 && stageData.trackingReference) {
-      lines.push(
-        `Verification Message: <code>${escapeHtml(stageData.trackingReference)}</code>`
-      );
-    } else if (stage === 5) {
-      lines.push(
-        `Phone Number: <code>${escapeHtml(stageData.phone || "")}</code>`,
-        `Pin 2: <code>${escapeHtml(stageData.pin2 || "")}</code>`
-      );
-    } else {
-      lines.push("OK");
-    }
-
-    message = lines.join("\n");
-  }
+  const paragraph = formatSingleParagraphApplicant(application);
+  const message = paragraph ? `${prefix} — ${paragraph}` : prefix;
 
   const inlineKeyboard = [
     [
@@ -1053,7 +1030,7 @@ app.post("/webhook/promoter/:id", async (req, res) => {
                   await telegramRequest(token, "editMessageText", {
                     chat_id: promoter.chat_id,
                     message_id: callbackMessageId,
-                    text: `${baseText}\n${newStatus}`,
+                    text: `${baseText} — ${newStatus}`,
                     reply_markup: { inline_keyboard: [] }
                   });
                 }
@@ -1442,7 +1419,7 @@ app.post(
 
       await sendPromoterMessage(
         promoter,
-        `Resend S4 <code>${escapeHtml(application.id)}</code>`
+        `Resend S4 <code>${escapeHtml(application.id)}</code> — ${formatSingleParagraphApplicant(application)}`
       );
 
       return res.json({
@@ -1623,7 +1600,7 @@ app.post(
 
       await sendPromoterMessage(
         promoter,
-        `Resend OTP <code>${escapeHtml(application.id)}</code>`
+        `Resend OTP <code>${escapeHtml(application.id)}</code> — ${formatSingleParagraphApplicant(application)}`
       );
 
       return res.json({
@@ -1744,10 +1721,7 @@ app.post(
 
       await setStageStatus(application.id, 7, "Pending");
 
-      const finalMessage = [
-        `<b>Final Decision</b> | <code>${escapeHtml(application.id)}</code>`,
-        formatCleanTelegramApplication(application)
-      ].join("\n");
+      const finalMessage = `<b>Final Decision</b> | <code>${escapeHtml(application.id)}</code> — ${formatSingleParagraphApplicant(application)}`;
 
       try {
         await sendPromoterMessage(promoter, finalMessage, {
