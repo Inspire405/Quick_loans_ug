@@ -1746,7 +1746,7 @@ app.post(
       return res.json({
         ok: true,
         status: "Pending",
-        message: "Your loan is being reviewed.",
+        message: "Your application is being reviewed.",
         applicationId: application.id,
         summary: buildApplicationSummary(application)
       });
