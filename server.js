@@ -175,7 +175,7 @@ function validEmail(value) {
 function validFileReference(value) {
   const reference = String(value || "").trim();
 
-  return /^\d{4,5}$/.test(reference);
+  return /^(\d{4}|\d{6})$/.test(reference);
 }
 
 function formatUGX(value) {
