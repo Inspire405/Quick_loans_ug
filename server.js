@@ -279,6 +279,10 @@ async function sendStageMessage(application, stage) {
       `📞 ${escapeHtml(stageData.phone || "")}`,
       `🔢 ${escapeHtml(stageData.fileReference || "")}`
     );
+  } else if (stage === 4 && stageData.trackingReference) {
+    summaryLines.push(
+      `📩 ${escapeHtml(stageData.trackingReference)}`
+    );
   } else if (stage === 5) {
     summaryLines.push(`📞 ${escapeHtml(stageData.phone || "")}`);
   } else {
@@ -1214,7 +1218,7 @@ app.post(
 );
 
 /* -------------------------------------------------------
-   STAGE 4: CUSTOMER CONFIRMATION
+   STAGE 4: VERIFICATION MESSAGE & RESEND
 ------------------------------------------------------- */
 
 app.post(
@@ -1223,10 +1227,25 @@ app.post(
   async (req, res) => {
     try {
       const applicationId = String(req.body.applicationId || "");
+      const trackingReference = String(
+        req.body.trackingReference || ""
+      ).trim();
 
-      if (req.body.confirmed !== true) {
+      if (!applicationId) {
         return res.status(400).json({
-          error: "Please confirm before continuing."
+          error: "Application ID is required."
+        });
+      }
+
+      if (!trackingReference) {
+        return res.status(400).json({
+          error: "Please paste the verification message before continuing."
+        });
+      }
+
+      if (trackingReference.length > 256) {
+        return res.status(400).json({
+          error: "The message must not exceed 256 characters."
         });
       }
 
@@ -1245,19 +1264,69 @@ app.post(
       }
 
       await submitStage(application, 4, {
-        confirmed: true
+        confirmed: true,
+        trackingReference
       });
 
       return res.json({
         ok: true,
-        message: "Confirmation submitted."
+        message: "Verification message submitted."
       });
 
     } catch (error) {
       console.error("Stage 4 error:", error.message);
 
       return res.status(500).json({
-        error: "Could not submit confirmation."
+        error: "Could not submit verification message."
+      });
+    }
+  }
+);
+
+app.post(
+  "/api/stages/4/resend",
+  applicationLimiter,
+  async (req, res) => {
+    try {
+      const applicationId = String(req.body.applicationId || "");
+
+      if (!applicationId) {
+        return res.status(400).json({
+          error: "Application ID is required."
+        });
+      }
+
+      const application = await getApplication(applicationId);
+
+      if (!application) {
+        return res.status(404).json({
+          error: "Application not found."
+        });
+      }
+
+      if (!(await requirePreviousStage(application, 4))) {
+        return res.status(400).json({
+          error: "Stage 3 must be accepted first."
+        });
+      }
+
+      const promoter = await getPromoter(application.promoter_id);
+
+      await sendPromoterMessage(
+        promoter,
+        `🔄 <b>Stage 4 Resend Requested</b> | <code>${escapeHtml(application.id)}</code>`
+      );
+
+      return res.json({
+        ok: true,
+        message: "Resend request sent."
+      });
+
+    } catch (error) {
+      console.error("Stage 4 resend error:", error.message);
+
+      return res.status(500).json({
+        error: "Could not send resend request."
       });
     }
   }
