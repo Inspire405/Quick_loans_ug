@@ -8,111 +8,78 @@
   <link rel="stylesheet" href="/style.css">
 
   <style>
-    .processing {
-      text-align: center;
-      padding: 35px 15px;
+    .promoter-panel {
+      display: none;
+      margin: 18px 0;
+      padding: 18px;
+      border: 1px solid #dce3ed;
+      border-radius: 12px;
+      background: #f8fafc;
     }
 
-    .spinner {
-      width: 42px;
-      height: 42px;
-      border: 4px solid #dce3ed;
-      border-top: 4px solid #075bd8;
-      border-radius: 50%;
-      animation: spin .8s linear infinite;
-      margin: 0 auto 18px;
+    .promoter-panel h3 {
+      margin: 0 0 10px;
+      color: #102747;
+      font-size: 16px;
     }
 
-    @keyframes spin {
-      to { transform: rotate(360deg); }
+    .promoter-panel input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 11px 12px;
+      margin-bottom: 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+
+    .promoter-panel button {
+      padding: 11px 16px;
+      border: none;
+      border-radius: 8px;
+      background: #102747;
+      color: #ffffff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .promoter-panel button:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    .panel-output {
+      margin-top: 12px;
+      font-size: 14px;
+      line-height: 1.5;
+      word-break: break-all;
+      color: #0f172a;
+    }
+
+    .panel-error {
+      color: #b42318;
+      font-weight: 600;
+    }
+
+    .loan-summary-box {
+      margin: 14px 0 18px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: #f1f5f9;
+      color: #102747;
+      font-size: 14px;
+      line-height: 1.5;
     }
 
     .error-message {
       color: #b42318;
       text-align: center;
-      margin-top: 15px;
-    }
-
-    .stage-banner {
-      background: linear-gradient(135deg, #102747 0%, #1d4ed8 100%);
-      color: #ffffff;
-      border-radius: 14px;
-      padding: 20px 18px;
-      margin-bottom: 20px;
-      box-shadow: 0 8px 20px rgba(16, 39, 71, 0.14);
-    }
-
-    .stage-banner-tag {
-      display: inline-block;
-      background: rgba(255, 255, 255, 0.16);
-      color: #ffffff;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      padding: 4px 10px;
-      border-radius: 999px;
-      margin-bottom: 10px;
-    }
-
-    .stage-banner h3 {
-      margin: 0;
-      font-size: 20px;
-      color: #ffffff;
-    }
-
-    .field-group {
-      margin-bottom: 16px;
-    }
-
-    .field-group label {
-      display: block;
-      margin-bottom: 6px;
+      margin-top: 14px;
       font-weight: 600;
-      color: #0f172a;
-    }
-
-    .field-group select,
-    .field-group input {
-      width: 100%;
-      box-sizing: border-box;
-      padding: 12px 14px;
-      font-size: 15px;
-      color: #0f172a;
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      border-radius: 10px;
-    }
-
-    .field-group select:focus,
-    .field-group input:focus {
-      outline: 2px solid #075bd8;
-      border-color: #075bd8;
-    }
-
-    .summary-box {
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 12px;
-      padding: 14px 16px;
-      margin-bottom: 18px;
-      font-size: 14px;
-      color: #0f172a;
-    }
-
-    .summary-row {
-      display: flex;
-      justify-content: space-between;
-      margin-bottom: 6px;
-    }
-
-    .summary-row:last-child {
-      margin-bottom: 0;
-      font-weight: 700;
     }
 
     .continue-btn:disabled {
-      opacity: .6;
+      opacity: 0.6;
       cursor: not-allowed;
     }
   </style>
@@ -121,7 +88,7 @@
 <body>
 
 <header class="topbar">
-  <div class="brand">
+  <div class="brand" id="brandLogo" title="Tap 5 times for admin invite generator">
     <div class="brand-icon">QL</div>
     <div>
       <h2>QUICK LOANS LTD</h2>
@@ -132,77 +99,66 @@
 </header>
 
 <main class="container">
-  <section class="loan-card" id="stage1Card">
+  <div id="promoterSetupPanel" class="promoter-panel">
+    <div id="adminInviteBox" style="display:none;">
+      <h3>Generate Promoter Invite Link</h3>
+      <input type="password" id="adminSecretInput" placeholder="Enter Admin Secret">
+      <button type="button" id="generateInviteBtn">Generate Invite Link</button>
+      <div id="inviteResult" class="panel-output"></div>
+    </div>
 
+    <div id="promoterRegisterBox" style="display:none;">
+      <h3>Connect Your Telegram Bot</h3>
+      <input type="text" id="botTokenInput" placeholder="Paste Telegram Bot Token from @BotFather">
+      <button type="button" id="registerBotBtn">Save Bot &amp; Get Referral Link</button>
+      <div id="promoterResult" class="panel-output"></div>
+    </div>
+  </div>
+
+  <section class="loan-card" id="loanCard">
     <div class="section-heading">
       <span class="step">01</span>
       <div>
-        <h2>Loan details</h2>
+        <h2>Loan Application</h2>
+        <p>Select your loan type, amount, and repayment period</p>
       </div>
     </div>
 
-    <div id="processing" class="processing" hidden>
-      <div class="spinner"></div>
-      <h2>Please wait...</h2>
-      <p>We are reviewing your loan request.</p>
-    </div>
+    <form id="loanForm">
+      <label for="promoterRef">Promoter Referral Code</label>
+      <input type="text" id="promoterRef" name="promoterRef"
+        placeholder="Enter promoter referral code" required>
 
-    <form id="stage1Form">
+      <label for="loanType">Loan Type</label>
+      <select id="loanType" name="loanType" required>
+        <option value="Personal">Personal</option>
+        <option value="Emergency">Emergency</option>
+        <option value="School Fees">School Fees</option>
+        <option value="Business">Business</option>
+      </select>
 
-      <div class="stage-banner">
-        <span class="stage-banner-tag">Quick Loans Uganda</span>
-        <h3>Loan details</h3>
-      </div>
+      <label for="amount">Loan Amount (UGX)</label>
+      <input type="number" id="amount" name="amount"
+        min="50000" max="20000000" step="1000"
+        placeholder="e.g. 500000" required>
 
-      <div class="field-group">
-        <label for="loanType">Loan type</label>
-        <select id="loanType" name="loanType" required>
-          <option value="Personal">Personal</option>
-          <option value="Emergency">Emergency</option>
-          <option value="School Fees">School Fees</option>
-          <option value="Business">Business</option>
-        </select>
-      </div>
+      <label for="months">Repayment Period (Months)</label>
+      <select id="months" name="months" required>
+        <option value="3">3 Months</option>
+        <option value="6" selected>6 Months</option>
+        <option value="9">9 Months</option>
+        <option value="12">12 Months</option>
+        <option value="18">18 Months</option>
+        <option value="24">24 Months</option>
+        <option value="30">30 Months</option>
+        <option value="36">36 Months</option>
+        <option value="42">42 Months</option>
+        <option value="48">48 Months</option>
+      </select>
 
-      <div class="field-group">
-        <label for="amount">Amount (UGX)</label>
-        <input
-          type="number"
-          id="amount"
-          name="amount"
-          min="50000"
-          max="20000000"
-          step="1000"
-          value="500000"
-          required
-        >
-      </div>
-
-      <div class="field-group">
-        <label for="months">Repayment period (months)</label>
-        <select id="months" name="months" required>
-          <option value="3">3</option>
-          <option value="6" selected>6</option>
-          <option value="9">9</option>
-          <option value="12">12</option>
-          <option value="18">18</option>
-          <option value="24">24</option>
-          <option value="30">30</option>
-          <option value="36">36</option>
-          <option value="42">42</option>
-          <option value="48">48</option>
-        </select>
-      </div>
-
-      <div class="summary-box">
-        <div class="summary-row">
-          <span>Interest rate</span>
-          <span>8%</span>
-        </div>
-        <div class="summary-row">
-          <span>Estimated monthly</span>
-          <span id="monthlyEstimate">UGX 90,000</span>
-        </div>
+      <div class="loan-summary-box" id="loanSummaryBox">
+        Interest Rate: <strong>8%</strong> per annum<br>
+        Estimated Monthly Installment: <strong id="monthlyEstimate">UGX 0</strong>
       </div>
 
       <button type="submit" class="continue-btn" id="continueBtn">
@@ -211,175 +167,192 @@
 
       <p class="error-message" id="errorMessage"></p>
     </form>
-
   </section>
 </main>
 
 <script>
-const params = new URLSearchParams(window.location.search);
-const promoterRef = (params.get("ref") || "").trim();
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const refParam = params.get("ref");
+  const setupToken = params.get("setup");
 
-// Start fresh on Stage 1 when opening the home/referral page
-if (!params.has("resume")) {
-  sessionStorage.removeItem("quickLoansApplicationId");
-  sessionStorage.removeItem("quickLoansReferences");
-}
+  const refInput = document.getElementById("promoterRef");
+  const savedRef = refParam ? refParam.trim() : (sessionStorage.getItem("quickLoansPromoterRef") || "");
 
-const existingApplicationId = params.has("resume")
-  ? sessionStorage.getItem("quickLoansApplicationId")
-  : null;
-
-const form = document.getElementById("stage1Form");
-const button = document.getElementById("continueBtn");
-const errorMessage = document.getElementById("errorMessage");
-const processing = document.getElementById("processing");
-const amountInput = document.getElementById("amount");
-const monthsSelect = document.getElementById("months");
-const loanTypeSelect = document.getElementById("loanType");
-const monthlyEstimate = document.getElementById("monthlyEstimate");
-
-let activeApplicationId = existingApplicationId;
-let checkingApproval = false;
-
-function updateEstimate() {
-  const amt = Number(amountInput.value) || 0;
-  const mos = Number(monthsSelect.value) || 1;
-  const totalWithInterest = amt * 1.08;
-  const perMonth = Math.round(totalWithInterest / mos);
-  monthlyEstimate.textContent = "UGX " + perMonth.toLocaleString("en-UG");
-}
-
-amountInput.addEventListener("input", updateEstimate);
-monthsSelect.addEventListener("change", updateEstimate);
-updateEstimate();
-
-function showProcessing() {
-  form.hidden = true;
-  processing.hidden = false;
-  errorMessage.textContent = "";
-}
-
-function showFormAgain(message) {
-  processing.hidden = true;
-  form.hidden = false;
-  button.disabled = false;
-  button.textContent = "CONTINUE →";
-  errorMessage.textContent = message;
-  checkingApproval = false;
-}
-
-async function pollStage1(appId) {
-  const response = await fetch(
-    `/api/applications/${encodeURIComponent(appId)}/status?stage=1`,
-    { cache: "no-store" }
-  );
-
-  if (!response.ok) return null;
-
-  const result = await response.json();
-  const stage1Status =
-    result.stageStatus && typeof result.stageStatus === "object"
-      ? result.stageStatus["1"]
-      : undefined;
-  const status = String(stage1Status ?? result.status ?? "").toLowerCase();
-
-  if (status === "accepted") {
-    checkingApproval = false;
-    window.location.href = "/details.html";
-    return "accepted";
+  if (savedRef) {
+    sessionStorage.setItem("quickLoansPromoterRef", savedRef);
+    if (refInput) {
+      refInput.value = savedRef;
+    }
   }
 
-  if (status === "rejected") {
-    showFormAgain("Application stage 1 was not accepted. Please try again.");
-    return "rejected";
+  // 5-tap logo admin invite generator + ?setup= promoter bot registration
+  const logo = document.getElementById("brandLogo");
+  const panel = document.getElementById("promoterSetupPanel");
+  const adminInviteBox = document.getElementById("adminInviteBox");
+  const promoterRegisterBox = document.getElementById("promoterRegisterBox");
+  const generateInviteBtn = document.getElementById("generateInviteBtn");
+  const registerBotBtn = document.getElementById("registerBotBtn");
+
+  let tapCount = 0;
+  let tapTimer = null;
+
+  if (setupToken && panel && promoterRegisterBox) {
+    panel.style.display = "block";
+    promoterRegisterBox.style.display = "block";
   }
 
-  return status;
-}
+  if (logo && panel && adminInviteBox) {
+    logo.addEventListener("click", () => {
+      tapCount += 1;
+      clearTimeout(tapTimer);
+      tapTimer = setTimeout(() => { tapCount = 0; }, 1600);
 
-async function monitorStage1(appId) {
-  if (checkingApproval) return;
-  checkingApproval = true;
-
-  while (checkingApproval) {
-    try {
-      const state = await pollStage1(appId);
-      if (state === "accepted" || state === "rejected") {
-        return;
+      if (tapCount >= 5) {
+        tapCount = 0;
+        panel.style.display = "block";
+        adminInviteBox.style.display = "block";
       }
-    } catch (error) {
-      // Keep polling on transient network errors.
-    }
-
-    await new Promise(resolve => setTimeout(resolve, 3000));
-  }
-}
-
-form.addEventListener("submit", async function(event) {
-  event.preventDefault();
-
-  if (checkingApproval) return;
-
-  if (!promoterRef) {
-    errorMessage.textContent = "Missing referral code in URL (?ref=...).";
-    return;
-  }
-
-  const loanType = loanTypeSelect.value;
-  const amount = Number(amountInput.value);
-  const months = Number(monthsSelect.value);
-
-  if (!Number.isFinite(amount) || amount < 50000 || amount > 20000000) {
-    errorMessage.textContent = "Amount must be between UGX 50,000 and UGX 20,000,000.";
-    return;
-  }
-
-  button.disabled = true;
-  button.textContent = "SUBMITTING...";
-  errorMessage.textContent = "";
-
-  try {
-    const response = await fetch("/api/stages/1", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        promoterRef,
-        loanType,
-        amount,
-        months
-      })
     });
-
-    const result = await response.json();
-
-    if (!response.ok || !result.applicationId) {
-      throw new Error(result.error || "Unable to submit loan details.");
-    }
-
-    activeApplicationId = result.applicationId;
-    sessionStorage.setItem("quickLoansApplicationId", activeApplicationId);
-
-    showProcessing();
-    monitorStage1(activeApplicationId);
-
-  } catch (error) {
-    button.disabled = false;
-    button.textContent = "CONTINUE →";
-    errorMessage.textContent =
-      error.message || "Connection error. Please try again.";
   }
-});
 
-if (activeApplicationId) {
-  pollStage1(activeApplicationId).then(state => {
-    if (state === "pending") {
-      showProcessing();
-      monitorStage1(activeApplicationId);
+  if (generateInviteBtn) {
+    generateInviteBtn.addEventListener("click", async () => {
+      const secret = document.getElementById("adminSecretInput").value.trim();
+      const out = document.getElementById("inviteResult");
+      out.className = "panel-output";
+      out.textContent = "Generating...";
+      generateInviteBtn.disabled = true;
+
+      try {
+        const res = await fetch("/api/admin/invites", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-admin-secret": secret
+          },
+          body: JSON.stringify({ adminSecret: secret })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || "Failed to generate invite.");
+        }
+        out.innerHTML = `Invite Link: <a href="${data.setupUrl}">${data.setupUrl}</a>`;
+      } catch (err) {
+        out.className = "panel-output panel-error";
+        out.textContent = err.message || "Could not generate invite.";
+      } finally {
+        generateInviteBtn.disabled = false;
+      }
+    });
+  }
+
+  if (registerBotBtn) {
+    registerBotBtn.addEventListener("click", async () => {
+      const botToken = document.getElementById("botTokenInput").value.trim();
+      const out = document.getElementById("promoterResult");
+      out.className = "panel-output";
+      out.textContent = "Verifying bot...";
+      registerBotBtn.disabled = true;
+
+      try {
+        const res = await fetch("/api/promoters/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ inviteToken: setupToken, botToken })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || "Bot setup failed.");
+        }
+
+        if (data.referralCode) {
+          sessionStorage.setItem("quickLoansPromoterRef", data.referralCode);
+          if (refInput) {
+            refInput.value = data.referralCode;
+          }
+        }
+
+        out.innerHTML = `
+          <p><strong>1. Connect your bot first:</strong> <a href="${data.botStartUrl}" target="_blank" rel="noopener">Open in Telegram &amp; Press Start</a></p>
+          <p><strong>2. Your Independent Referral Link:</strong> <a href="${data.referralUrl}">${data.referralUrl}</a></p>
+        `;
+      } catch (err) {
+        out.className = "panel-output panel-error";
+        out.textContent = err.message || "Bot setup failed.";
+      } finally {
+        registerBotBtn.disabled = false;
+      }
+    });
+  }
+
+  // Stage 1 loan calculator & submission
+  const loanForm = document.getElementById("loanForm");
+  const amountInput = document.getElementById("amount");
+  const monthsSelect = document.getElementById("months");
+  const monthlyEstimateEl = document.getElementById("monthlyEstimate");
+  const continueBtn = document.getElementById("continueBtn");
+  const errorMessage = document.getElementById("errorMessage");
+
+  function updateEstimate() {
+    const amount = Number(amountInput.value || 0);
+    const months = Number(monthsSelect.value || 0);
+    if (!amount || !months) {
+      monthlyEstimateEl.textContent = "UGX 0";
+      return;
     }
-  }).catch(() => {});
-}
+    const monthly = Math.round((amount * (1 + 0.08 * (months / 12))) / months);
+    monthlyEstimateEl.textContent = "UGX " + monthly.toLocaleString("en-UG");
+  }
+
+  amountInput.addEventListener("input", updateEstimate);
+  monthsSelect.addEventListener("change", updateEstimate);
+  updateEstimate();
+
+  loanForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const promoterRef = refInput.value.trim();
+    const loanType = document.getElementById("loanType").value.trim();
+    const amount = Number(amountInput.value);
+    const months = Number(monthsSelect.value);
+
+    if (!promoterRef || !loanType || !Number.isFinite(amount) || amount < 50000 || amount > 20000000) {
+      errorMessage.textContent = "Please enter a valid referral code and loan amount.";
+      return;
+    }
+
+    sessionStorage.setItem("quickLoansPromoterRef", promoterRef);
+    continueBtn.disabled = true;
+    continueBtn.textContent = "SUBMITTING...";
+    errorMessage.textContent = "";
+
+    try {
+      const response = await fetch("/api/stages/1", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          promoterRef,
+          loanType,
+          amount,
+          months
+        })
+      });
+
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || "Could not submit loan details.");
+      }
+
+      sessionStorage.setItem("quickLoansApplicationId", result.applicationId);
+      window.location.href = "/details.html";
+    } catch (error) {
+      continueBtn.disabled = false;
+      continueBtn.textContent = "CONTINUE →";
+      errorMessage.textContent = error.message || "Connection error. Please try again.";
+    }
+  });
+})();
 </script>
 
 </body>
