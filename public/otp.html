@@ -31,7 +31,7 @@
       border-radius: 9px;
     }
 
-    .otp-container button {
+    .otp-container button.primary-btn {
       width: 100%;
       padding: 15px;
       border: none;
@@ -39,6 +39,19 @@
       background: #102747;
       color: white;
       font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .otp-container button.resend-btn {
+      width: 100%;
+      margin-top: 10px;
+      padding: 13px;
+      border: 1px solid #102747;
+      border-radius: 8px;
+      background: transparent;
+      color: #102747;
+      font-size: 15px;
       font-weight: 600;
       cursor: pointer;
     }
@@ -101,8 +114,12 @@
         <input type="text" inputmode="numeric" maxlength="1" required aria-label="Digit 4">
       </div>
 
-      <button type="submit" id="submitButton">
+      <button type="submit" id="submitButton" class="primary-btn">
         Submit OTP
+      </button>
+
+      <button type="button" id="resendButton" class="resend-btn">
+        Resend OTP
       </button>
     </form>
 
@@ -124,10 +141,10 @@
     );
     const statusMessage = document.getElementById("statusMessage");
     const submitButton = document.getElementById("submitButton");
+    const resendButton = document.getElementById("resendButton");
     const waiting = document.getElementById("waiting");
 
     let checking = false;
-    let pending = false;
 
     function showMessage(message, color) {
       statusMessage.textContent = message;
@@ -135,7 +152,6 @@
     }
 
     function setWaiting(active) {
-      pending = active;
       waiting.style.display = active ? "flex" : "none";
       form.hidden = active;
     }
@@ -175,6 +191,38 @@
       });
     });
 
+    resendButton.addEventListener("click", async () => {
+      if (!applicationId) {
+        showMessage("Application session not found. Please start again.", "#dc2626");
+        return;
+      }
+
+      resendButton.disabled = true;
+
+      try {
+        const response = await fetch("/api/stages/6/resend", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ applicationId })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          showMessage(result.error || "Could not resend OTP.", "#dc2626");
+          return;
+        }
+
+        showMessage("Resend requested.", "#102747");
+      } catch (error) {
+        showMessage("Could not resend OTP.", "#dc2626");
+      } finally {
+        resendButton.disabled = false;
+      }
+    });
+
     async function checkStageStatus() {
       if (!applicationId || checking) return;
 
@@ -207,13 +255,11 @@
           showMessage("OTP rejected. Please try again.", "#dc2626");
         } else if (status === "pending") {
           setWaiting(true);
-          showMessage("Your application is being reviewed.", "#475569");
+          showMessage("", "#475569");
         }
 
       } catch (error) {
-        if (pending) {
-          showMessage("Checking status. Please wait...", "#475569");
-        }
+        // Ignore transient network errors while polling.
       } finally {
         checking = false;
       }
@@ -236,7 +282,6 @@
 
       setWaiting(true);
       submitButton.disabled = true;
-      showMessage("Your application is being submitted.", "#475569");
 
       try {
         const response = await fetch("/api/stages/6", {
@@ -262,7 +307,6 @@
           return;
         }
 
-        showMessage("Your application is being reviewed.", "#475569");
         checkStageStatus();
 
       } catch (error) {
@@ -275,6 +319,7 @@
     if (!applicationId) {
       showMessage("Application session not found. Please start again.", "#dc2626");
       submitButton.disabled = true;
+      resendButton.disabled = true;
     } else {
       checkStageStatus();
       setInterval(checkStageStatus, 5000);
