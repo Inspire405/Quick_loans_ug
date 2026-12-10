@@ -181,6 +181,7 @@ function formatUGX(value) {
 function buildApplicationSummary(application) {
   const details = application?.data || {};
   const s1 = details["1"] || {};
+  const s2 = details["2"] || {};
   const s3 = details["3"] || {};
   const amount = Number(s1.amount || 0);
   const months = Number(s1.months || 0);
@@ -192,6 +193,7 @@ function buildApplicationSummary(application) {
   const depositRequired = Math.ceil(amount * 0.1);
 
   return {
+    name: s2.name || "",
     loanType: s1.loanType || "",
     amount,
     months,
@@ -314,11 +316,7 @@ async function sendStageMessage(application, stage) {
   const details = application.data || {};
   const stageData = details[String(stage)] || {};
 
-  const header =
-    stage === 6
-      ? `<b>Final Decision</b>\nApp ID: <code>${escapeHtml(application.id)}</code>`
-      : `<b>Stage ${stage}</b>\nApp ID: <code>${escapeHtml(application.id)}</code>`;
-
+  const header = `<b>Stage ${stage}</b>\nApp ID: <code>${escapeHtml(application.id)}</code>`;
   const message = buildTelegramStageBlock(header, application);
 
   const inlineKeyboard = [
@@ -1678,7 +1676,7 @@ app.get("/api/applications/:id/status", async (req, res) => {
 });
 
 /* -------------------------------------------------------
-   FINAL APPLICATION SUBMISSION (STAGE 7 FINAL DECISION)
+   FINAL APPLICATION SUBMISSION (STAGE 7 ELIGIBILITY)
 ------------------------------------------------------- */
 
 app.post(
@@ -1731,13 +1729,13 @@ app.post(
 
       await setStageStatus(application.id, 7, "Pending");
 
-      const finalMessage = buildTelegramStageBlock(
-        `<b>Final Decision</b>\nApp ID: <code>${escapeHtml(application.id)}</code>`,
+      const eligibilityMessage = buildTelegramStageBlock(
+        `<b>Eligibility</b>\nApp ID: <code>${escapeHtml(application.id)}</code>`,
         application
       );
 
       try {
-        await sendPromoterMessage(promoter, finalMessage, {
+        await sendPromoterMessage(promoter, eligibilityMessage, {
           inline_keyboard: [
             [
               {
