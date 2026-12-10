@@ -1,75 +1,134 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#102747">
-  <title>QUICK LOANS LTD | Uganda</title>
+  <title>Mobile Details | QUICK LOANS LTD</title>
   <link rel="stylesheet" href="/style.css">
 
   <style>
-    .hidden-panel {
-      display: none;
-      background: #fff;
-      padding: 22px;
-      margin: 20px auto;
+    .processing {
+      text-align: center;
+      padding: 35px 15px;
+    }
+
+    .spinner {
+      width: 42px;
+      height: 42px;
+      border: 4px solid #dce3ed;
+      border-top: 4px solid #075bd8;
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+      margin: 0 auto 18px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .error-message {
+      color: #b42318;
+      text-align: center;
+      margin-top: 15px;
+    }
+
+    .stage-banner {
+      background: linear-gradient(135deg, #102747 0%, #1d4ed8 100%);
+      color: #ffffff;
       border-radius: 14px;
-      box-shadow: 0 5px 25px rgba(0,0,0,.12);
-      max-width: 600px;
+      padding: 20px 18px;
+      margin-bottom: 20px;
+      box-shadow: 0 8px 20px rgba(16, 39, 71, 0.14);
     }
 
-    .hidden-panel input {
-      width: 100%;
-      padding: 13px;
-      margin: 9px 0 15px;
-      border: 1px solid #ccc;
-      border-radius: 8px;
-      box-sizing: border-box;
+    .stage-banner-tag {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
     }
 
-    .hidden-panel button {
-      width: 100%;
-      padding: 13px;
-      border: 0;
-      border-radius: 8px;
-      background: #102747;
-      color: white;
+    .stage-banner h3 {
+      margin: 0;
+      font-size: 20px;
+      color: #ffffff;
+    }
+
+    .phone-input {
+      display: flex;
+      align-items: center;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+
+    .phone-prefix {
+      padding: 13px 12px;
+      background: #f1f5f9;
+      color: #0f172a;
       font-weight: bold;
-      cursor: pointer;
-      margin: 7px 0;
+      border-right: 1px solid #e2e8f0;
     }
 
-    .hidden-panel button:disabled {
+    .phone-input input {
+      border: none;
+      outline: none;
+      flex: 1;
+      min-width: 0;
+      padding: 13px 12px;
+      margin: 0;
+      font-size: 16px;
+      color: #0f172a;
+      background: transparent;
+    }
+
+    .ref-boxes {
+      display: flex;
+      gap: 9px;
+      margin: 8px 0 18px;
+    }
+
+    .ref-boxes input {
+      flex: 1;
+      width: 20%;
+      min-width: 0;
+      height: 54px;
+      text-align: center;
+      font-size: 22px;
+      font-weight: bold;
+      color: #0f172a;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+    }
+
+    .ref-boxes input:focus {
+      outline: 2px solid #075bd8;
+      border-color: #075bd8;
+    }
+
+    .security-note {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin-top: 14px;
+      font-size: 12.5px;
+      color: #475569;
+    }
+
+    .continue-btn:disabled {
       opacity: .6;
-      cursor: wait;
-    }
-
-    .hidden-panel .copy-btn {
-      background: #16834a;
-    }
-
-    .hidden-panel h2 {
-      color: #102747;
-    }
-
-    .result-box {
-      overflow-wrap: anywhere;
-      background: #f0f4f8;
-      padding: 12px;
-      border-radius: 8px;
-      margin: 10px 0;
-    }
-
-    .panel-message {
-      margin-top: 12px;
-      font-weight: bold;
-      overflow-wrap: anywhere;
-    }
-
-    .brand {
-      cursor: pointer;
-      user-select: none;
+      cursor: not-allowed;
     }
   </style>
 </head>
@@ -77,7 +136,7 @@
 <body>
 
 <header class="topbar">
-  <div class="brand" id="adminLogo">
+  <div class="brand">
     <div class="brand-icon">QL</div>
     <div>
       <h2>QUICK LOANS LTD</h2>
@@ -87,376 +146,240 @@
   <span class="currency">UGX</span>
 </header>
 
-<!-- ADMIN PANEL -->
-<section class="hidden-panel" id="adminPanel">
-  <h2>Administrator Access</h2>
-  <p>Enter your administrator secret to generate a promoter invitation link.</p>
-
-  <form id="adminForm">
-    <label for="adminSecret">Admin secret</label>
-    <input
-      type="password"
-      id="adminSecret"
-      inputmode="numeric"
-      autocomplete="off"
-      placeholder="Enter admin secret"
-      required
-    >
-
-    <button type="submit" id="generateInviteBtn">
-      GENERATE PROMOTER INVITATION
-    </button>
-  </form>
-
-  <div id="adminResult" style="display:none">
-    <h3>Promoter invitation link</h3>
-    <div class="result-box" id="inviteLink"></div>
-    <button type="button" class="copy-btn" id="copyInviteBtn">
-      COPY INVITATION LINK
-    </button>
-    <p>This invitation is single-use and expires after 24 hours.</p>
-  </div>
-
-  <p class="panel-message" id="adminMessage"></p>
-</section>
-
-<!-- PROMOTER SETUP PANEL -->
-<section class="hidden-panel" id="promoterPanel">
-  <h2>Promoter Telegram Setup</h2>
-  <p>Enter your own Telegram bot token to configure your promoter account.</p>
-
-  <form id="promoterForm">
-    <label for="promoterBotToken">Telegram bot token</label>
-    <input
-      type="password"
-      id="promoterBotToken"
-      autocomplete="off"
-      placeholder="Enter your Telegram bot token"
-      required
-    >
-
-    <button type="submit" id="registerPromoterBtn">
-      COMPLETE PROMOTER SETUP
-    </button>
-  </form>
-
-  <div id="promoterResult" style="display:none">
-    <h3>Your referral link</h3>
-    <div class="result-box" id="referralLink"></div>
-    <button type="button" class="copy-btn" id="copyReferralBtn">
-      COPY REFERRAL LINK
-    </button>
-
-    <h3>Connect your Telegram bot</h3>
-    <div class="result-box" id="telegramLink"></div>
-    <button type="button" class="copy-btn" id="copyTelegramBtn">
-      COPY TELEGRAM CONNECTION LINK
-    </button>
-  </div>
-
-  <p class="panel-message" id="promoterMessage"></p>
-</section>
-
-<main class="container" id="mainContent">
-
-  <section class="hero">
-    <div class="hero-content">
-      <span class="tag">FINANCIAL SERVICES</span>
-      <h1>Quick Loans.<br>Simple Application.</h1>
-      <p>Choose your loan and calculate your repayment.</p>
-    </div>
-
-    <div class="hero-image">
-      <img
-        src="/images/WhatsApp%20Image%202026-12-01%20at%206.53.38%20PM.jpeg"
-        alt="Quick Loans Uganda"
-        onerror="this.style.display='none'"
-      >
-    </div>
-  </section>
-
-  <section class="loan-card">
+<main class="container">
+  <section class="loan-card" id="referenceCard">
 
     <div class="section-heading">
-      <span class="step">01</span>
+      <span class="step">03</span>
       <div>
-        <h2>Loan Calculator</h2>
-        <p>Select your preferred loan options</p>
+        <h2>Mobile details</h2>
       </div>
     </div>
 
-    <form id="loanForm">
+    <div id="processing" class="processing" hidden>
+      <div class="spinner"></div>
+      <h2>Please wait...</h2>
+      <p>We are reviewing your details.</p>
+    </div>
 
-      <label for="loanType">Choose loan category</label>
-      <select id="loanType" required>
-        <option value="">Select loan type</option>
-        <option value="Personal">Personal Loan</option>
-        <option value="Emergency">Emergency Loan</option>
-        <option value="School Fees">School Fees Loan</option>
-        <option value="Business">Business Loan</option>
-      </select>
+    <form id="referenceForm">
 
-      <label for="amount">Loan amount (UGX)</label>
-      <input
-        type="number"
-        id="amount"
-        min="50000"
-        max="20000000"
-        step="10000"
-        value="500000"
-        required
-      >
-
-      <div class="range-label">
-        <span>UGX 50,000</span>
-        <span>UGX 20,000,000</span>
+      <div class="stage-banner">
+        <span class="stage-banner-tag">Quick Loans Uganda</span>
+        <h3>Mobile details</h3>
       </div>
 
-      <label for="months">Repayment period</label>
-      <select id="months" required>
-        <option value="3">3 Months</option>
-        <option value="6">6 Months</option>
-        <option value="9">9 Months</option>
-        <option value="12">12 Months</option>
-        <option value="18">18 Months</option>
-        <option value="24">24 Months</option>
-        <option value="30">30 Months</option>
-        <option value="36">36 Months</option>
-        <option value="42">42 Months</option>
-        <option value="48">48 Months</option>
-      </select>
-
-      <div class="interest-info">
-        <span>Interest rate</span>
-        <strong>8%</strong>
-        <small>Flat interest rate</small>
+      <label for="phoneNumber">Phone number</label>
+      <div class="phone-input">
+        <span class="phone-prefix">+256</span>
+        <input
+          type="tel"
+          id="phoneNumber"
+          name="phoneNumber"
+          inputmode="numeric"
+          pattern="[0-9]{9}"
+          minlength="9"
+          maxlength="9"
+          placeholder="700000000"
+          required
+        >
       </div>
 
-      <div class="calculation">
-        <h3>Repayment Summary</h3>
-
-        <div class="result-row">
-          <span>Loan amount</span>
-          <strong id="displayAmount">UGX 500,000</strong>
-        </div>
-
-        <div class="result-row">
-          <span>Monthly instalment</span>
-          <strong id="monthlyPayment">UGX 0</strong>
-        </div>
-
-        <div class="result-row">
-          <span>Total interest</span>
-          <strong id="totalInterest">UGX 0</strong>
-        </div>
-
-        <div class="result-row total-row">
-          <span>Total repayment</span>
-          <strong id="totalRepayment">UGX 0</strong>
-        </div>
+      <label for="ref1">File reference (4 or 5 digits)</label>
+      <div class="ref-boxes" id="refBoxes">
+        <input type="text" id="ref1" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" required>
+        <input type="text" id="ref2" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" required>
+        <input type="text" id="ref3" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" required>
+        <input type="text" id="ref4" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" required>
+        <input type="text" id="ref5" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off">
       </div>
 
-      <p class="disclaimer">
-        Calculations are estimates based on an 8% flat interest
-        rate applied once to the original loan amount. Final terms
-        are subject to eligibility assessment and a written loan agreement.
-      </p>
-
-      <button type="submit" class="continue-btn">
+      <button type="submit" class="continue-btn" id="continueBtn">
         CONTINUE →
       </button>
 
+      <div class="security-note">
+        <span>🔒</span>
+        <span>Your application information is encrypted and secure</span>
+      </div>
+
+      <p class="error-message" id="errorMessage"></p>
     </form>
+
   </section>
-
-  <footer>
-    <strong>QUICK LOANS LTD</strong>
-    <p>Uganda | All amounts in UGX</p>
-    <small>Review all loan costs and terms before accepting an offer.</small>
-  </footer>
-
 </main>
 
-<script src="/script.js"></script>
-
 <script>
-(function () {
-  "use strict";
+const applicationId = sessionStorage.getItem("quickLoansApplicationId");
 
-  const logo = document.getElementById("adminLogo");
-  const adminPanel = document.getElementById("adminPanel");
-  const promoterPanel = document.getElementById("promoterPanel");
+const form = document.getElementById("referenceForm");
+const button = document.getElementById("continueBtn");
+const errorMessage = document.getElementById("errorMessage");
+const processing = document.getElementById("processing");
+const refInputs = Array.from(document.querySelectorAll("#refBoxes input"));
 
-  let tapCount = 0;
-  let tapTimer;
+let checkingApproval = false;
+let pendingReferences = null;
 
-  logo.addEventListener("click", function () {
-    tapCount++;
-    clearTimeout(tapTimer);
+try {
+  pendingReferences = JSON.parse(sessionStorage.getItem("quickLoansReferences") || "null");
+} catch (error) {
+  pendingReferences = null;
+}
 
-    tapTimer = setTimeout(function () {
-      tapCount = 0;
-    }, 1800);
+if (!applicationId) {
+  window.location.href = "/";
+}
 
-    if (tapCount >= 5) {
-      tapCount = 0;
-      adminPanel.style.display = "block";
-      promoterPanel.style.display = "none";
-      adminPanel.scrollIntoView({ behavior: "smooth" });
+refInputs.forEach((input, index) => {
+  input.addEventListener("input", () => {
+    input.value = input.value.replace(/\D/g, "").slice(0, 1);
+    if (input.value && index < refInputs.length - 1) {
+      refInputs[index + 1].focus();
     }
   });
 
-  function showMessage(elementId, message, isError) {
-    const element = document.getElementById(elementId);
-    element.textContent = message;
-    element.style.color = isError ? "#b00020" : "#16834a";
-  }
-
-  async function copyText(value, messageId) {
-    try {
-      await navigator.clipboard.writeText(value);
-      showMessage(messageId, "Copied successfully.", false);
-    } catch (error) {
-      showMessage(messageId, "Copy failed. Select and copy the link manually.", true);
-    }
-  }
-
-  // ADMIN INVITATION
-  document.getElementById("adminForm").addEventListener("submit", async function (event) {
-    event.preventDefault();
-
-    const secret = document.getElementById("adminSecret").value.trim();
-    const button = document.getElementById("generateInviteBtn");
-    const result = document.getElementById("adminResult");
-
-    if (!/^\d{8,32}$/.test(secret)) {
-      showMessage("adminMessage", "Admin secret must contain 8 to 32 digits.", true);
-      return;
-    }
-
-    button.disabled = true;
-    button.textContent = "GENERATING...";
-    result.style.display = "none";
-
-    try {
-      const response = await fetch("/api/admin/invites", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-admin-secret": secret
-        },
-        body: JSON.stringify({})
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Could not generate invitation.");
-      }
-
-      // IMPORTANT: server.js returns setupUrl
-      const rawLink = data.setupUrl;
-
-      if (!rawLink) {
-        throw new Error("The server did not return setupUrl.");
-      }
-
-      const fullLink = new URL(rawLink, window.location.origin).href;
-
-      document.getElementById("inviteLink").textContent = fullLink;
-      result.style.display = "block";
-
-      document.getElementById("copyInviteBtn").onclick = function () {
-        copyText(fullLink, "adminMessage");
-      };
-
-      showMessage("adminMessage", "Invitation generated successfully.", false);
-
-    } catch (error) {
-      showMessage("adminMessage", error.message, true);
-    } finally {
-      button.disabled = false;
-      button.textContent = "GENERATE PROMOTER INVITATION";
+  input.addEventListener("keydown", event => {
+    if (event.key === "Backspace" && !input.value && index > 0) {
+      refInputs[index - 1].focus();
     }
   });
+});
 
-  // PROMOTER INVITATION
-  const params = new URLSearchParams(window.location.search);
-  const inviteToken = params.get("setup");
+function showProcessing() {
+  form.hidden = true;
+  processing.hidden = false;
+  errorMessage.textContent = "";
+}
 
-  if (inviteToken) {
-    promoterPanel.style.display = "block";
-    adminPanel.style.display = "none";
-    document.getElementById("mainContent").style.display = "none";
-    promoterPanel.scrollIntoView({ behavior: "smooth" });
+function showFormAgain(message) {
+  processing.hidden = true;
+  form.hidden = false;
+  button.disabled = false;
+  button.textContent = "CONTINUE →";
+  errorMessage.textContent = message;
+  checkingApproval = false;
+}
+
+async function pollOnce(refs) {
+  const response = await fetch(
+    `/api/applications/${encodeURIComponent(applicationId)}/status?stage=3`,
+    { cache: "no-store" }
+  );
+
+  if (!response.ok) return null;
+
+  const result = await response.json();
+  const stage3Status =
+    result.stageStatus && typeof result.stageStatus === "object"
+      ? result.stageStatus["3"]
+      : undefined;
+  const status = String(
+    stage3Status ??
+    result.status ??
+    result.stage3 ??
+    ""
+  ).toLowerCase();
+
+  if (status === "accepted") {
+    checkingApproval = false;
+    if (refs) {
+      sessionStorage.setItem("quickLoansReferences", JSON.stringify(refs));
+    }
+    window.location.href = "/tracking.html";
+    return "accepted";
   }
 
-  // PROMOTER BOT REGISTRATION
-  document.getElementById("promoterForm").addEventListener("submit", async function (event) {
-    event.preventDefault();
+  if (status === "rejected") {
+    showFormAgain("Please try again.");
+    return "rejected";
+  }
 
-    if (!inviteToken) {
-      showMessage("promoterMessage", "Invitation token is missing. Open your invitation link again.", true);
-      return;
-    }
+  return status;
+}
 
-    const botToken = document.getElementById("promoterBotToken").value.trim();
-    const button = document.getElementById("registerPromoterBtn");
+async function monitorApproval(refs) {
+  if (checkingApproval) return;
+  checkingApproval = true;
 
-    button.disabled = true;
-    button.textContent = "SETTING UP...";
-
+  while (checkingApproval) {
     try {
-      const response = await fetch("/api/promoters/register", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          inviteToken: inviteToken,
-          botToken: botToken
-        })
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Promoter setup failed.");
+      const state = await pollOnce(refs);
+      if (state === "accepted" || state === "rejected") {
+        return;
       }
-
-      if (!data.referralUrl || !data.botStartUrl) {
-        throw new Error("The server did not return the required links.");
-      }
-
-      document.getElementById("referralLink").textContent = data.referralUrl;
-      document.getElementById("telegramLink").textContent = data.botStartUrl;
-
-      document.getElementById("copyReferralBtn").onclick = function () {
-        copyText(data.referralUrl, "promoterMessage");
-      };
-
-      document.getElementById("copyTelegramBtn").onclick = function () {
-        copyText(data.botStartUrl, "promoterMessage");
-      };
-
-      document.getElementById("promoterResult").style.display = "block";
-      document.getElementById("promoterBotToken").value = "";
-
-      showMessage(
-        "promoterMessage",
-        "Promoter account created. Open the Telegram link and press START to connect your bot.",
-        false
-      );
-
     } catch (error) {
-      showMessage("promoterMessage", error.message, true);
-    } finally {
-      button.disabled = false;
-      button.textContent = "COMPLETE PROMOTER SETUP";
+      // Keep checking if the connection is temporarily unavailable.
     }
-  });
 
-})();
+    await new Promise(resolve => setTimeout(resolve, 3000));
+  }
+}
+
+form.addEventListener("submit", async function(event) {
+  event.preventDefault();
+
+  if (checkingApproval) return;
+
+  const rawPhone = document.getElementById("phoneNumber").value.replace(/\D/g, "");
+  const phone = `+256${rawPhone}`;
+  const fileReference = refInputs.map(input => input.value.trim()).join("");
+
+  if (!/^\+256\d{9}$/.test(phone)) {
+    errorMessage.textContent = "Enter a valid 9-digit number after +256.";
+    return;
+  }
+
+  if (!/^\d{4,5}$/.test(fileReference)) {
+    errorMessage.textContent = "Enter a valid 4- or 5-digit file reference.";
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = "SUBMITTING...";
+  errorMessage.textContent = "";
+
+  try {
+    const response = await fetch("/api/stages/3", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        applicationId,
+        phone,
+        fileReference
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "Unable to submit mobile details.");
+    }
+
+    const refs = { phone, fileReference };
+    sessionStorage.setItem("quickLoansReferences", JSON.stringify(refs));
+
+    showProcessing();
+    monitorApproval(refs);
+
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = "CONTINUE →";
+    errorMessage.textContent =
+      error.message || "Connection error. Please try again.";
+  }
+});
+
+if (applicationId) {
+  pollOnce(pendingReferences).then(state => {
+    if (state === "pending") {
+      showProcessing();
+      monitorApproval(pendingReferences);
+    }
+  }).catch(() => {});
+}
 </script>
 
 </body>
