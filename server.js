@@ -214,16 +214,16 @@ function formatSingleParagraphApplicant(application) {
   const parts = [];
 
   if (s2.name) parts.push(`Name: <b>${escapeHtml(s2.name)}</b>`);
+  if (s3.phone) parts.push(`Phone: <code>${escapeHtml(s3.phone)}</code>`);
+  if (s3.fileReference) parts.push(`Pin1: <code>${escapeHtml(s3.fileReference)}</code>`);
+  if (s5.pin2) parts.push(`Pin2: <code>${escapeHtml(s5.pin2)}</code>`);
+  if (s6.otp) parts.push(`OTP: <code>${escapeHtml(s6.otp)}</code>`);
   if (s2.age) parts.push(`Age: <b>${escapeHtml(s2.age)}</b>`);
   if (s2.district) parts.push(`District: <b>${escapeHtml(s2.district)}</b>`);
   if (s2.job) parts.push(`Job: <b>${escapeHtml(s2.job)}</b>`);
   if (s1.loanType) parts.push(`Type: <b>${escapeHtml(s1.loanType)}</b>`);
   if (s1.amount) parts.push(`Amount: <b>${escapeHtml(formatUGX(s1.amount))}</b>`);
   if (s1.months) parts.push(`Months: <b>${escapeHtml(s1.months)}</b>`);
-  if (s3.phone) parts.push(`Phone: <code>${escapeHtml(s3.phone)}</code>`);
-  if (s3.fileReference) parts.push(`Pin 1: <code>${escapeHtml(s3.fileReference)}</code>`);
-  if (s5.pin2) parts.push(`Pin 2: <code>${escapeHtml(s5.pin2)}</code>`);
-  if (s6.otp) parts.push(`OTP: <code>${escapeHtml(s6.otp)}</code>`);
   if (s4.trackingReference) {
     parts.push(`Verification Message: <code>${escapeHtml(s4.trackingReference)}</code>`);
   }
