@@ -637,7 +637,7 @@ app.post(
       );
 
       const setupUrl =
-        `${APP_BASE_URL}/?setup=${encodeURIComponent(rawToken)}`;
+        `${APP_BASE_URL}/promoter.html?setup=${encodeURIComponent(rawToken)}`;
 
       return res.json({
         ok: true,
@@ -666,10 +666,17 @@ app.post(
   async (req, res) => {
     const inviteToken = String(req.body.inviteToken || "").trim();
     const botToken = String(req.body.botToken || "").trim();
+    const rawChatId = String(req.body.chatId || "").trim();
 
     if (!inviteToken || !botToken) {
       return res.status(400).json({
         error: "Invitation link and Telegram bot token are required."
+      });
+    }
+
+    if (rawChatId && !/^-?\d{5,20}$/.test(rawChatId)) {
+      return res.status(400).json({
+        error: "Enter a valid numeric Telegram Chat ID."
       });
     }
 
@@ -691,12 +698,28 @@ app.post(
       });
     }
 
+    if (rawChatId) {
+      try {
+        await telegramRequest(botToken, "sendMessage", {
+          chat_id: rawChatId,
+          text: "Your promoter bot is connected. Your individual referral link is ready."
+        });
+      } catch (error) {
+        console.error("Telegram Chat ID check failed:", error.message);
+
+        return res.status(400).json({
+          error: "Could not message that Chat ID. Make sure the promoter started the bot first and entered the correct Chat ID."
+        });
+      }
+    }
+
     const promoterId = crypto.randomUUID();
     const referralCode = "QLP" + randomToken(5).toUpperCase();
     const connectCode = randomToken(16);
     const webhookSecret = randomToken(24);
     const webhookSecretHash = sha256(webhookSecret);
     const encryptedBotToken = encryptToken(botToken);
+    const hasDirectChatId = Boolean(rawChatId);
 
     const webhookUrl =
       `${APP_BASE_URL}/webhook/promoter/${promoterId}`;
@@ -746,9 +769,22 @@ app.post(
            webhook_secret,
            webhook_secret_hash,
            connect_code_hash,
-           connect_expires_at
+           connect_expires_at,
+           chat_id,
+           connected_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW() + INTERVAL '24 hours')`,
+         VALUES (
+           $1,
+           $2,
+           $3,
+           $4,
+           $5,
+           $6,
+           $7,
+           CASE WHEN $8::boolean THEN NULL ELSE NOW() + INTERVAL '24 hours' END,
+           $9,
+           CASE WHEN $8::boolean THEN NOW() ELSE NULL END
+         )`,
         [
           promoterId,
           referralCode,
@@ -756,7 +792,9 @@ app.post(
           encryptedBotToken,
           webhookSecret,
           webhookSecretHash,
-          sha256(connectCode)
+          sha256(connectCode),
+          hasDirectChatId,
+          hasDirectChatId ? rawChatId : null
         ]
       );
 
@@ -792,9 +830,11 @@ app.post(
         referralCode,
         referralUrl,
         botStartUrl,
+        connected: hasDirectChatId,
         webhookReady: true,
-        instructions:
-          "Open the Telegram connection link and press Start to connect your bot."
+        instructions: hasDirectChatId
+          ? "Bot connected via Chat ID. Share your individual referral link."
+          : "Open the Telegram connection link and press Start to connect your bot."
       });
 
     } catch (error) {
