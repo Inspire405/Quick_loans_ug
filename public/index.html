@@ -48,6 +48,13 @@
       cursor: not-allowed;
     }
 
+    .panel-help {
+      margin: 0 0 10px;
+      font-size: 13px;
+      color: #475569;
+      line-height: 1.45;
+    }
+
     .panel-output {
       margin-top: 12px;
       font-size: 14px;
@@ -110,6 +117,10 @@
     <div id="promoterRegisterBox" style="display:none;">
       <h3>Connect Your Telegram Bot</h3>
       <input type="text" id="botTokenInput" placeholder="Paste Telegram Bot Token from @BotFather">
+      <input type="text" id="chatIdInput" inputmode="numeric" placeholder="Enter your Telegram Chat ID (e.g. 123456789)">
+      <p class="panel-help">
+        Message your bot in Telegram first so it can send you a confirmation, then enter your numeric Chat ID.
+      </p>
       <button type="button" id="registerBotBtn">Save Bot &amp; Get Referral Link</button>
       <div id="promoterResult" class="panel-output"></div>
     </div>
@@ -250,16 +261,17 @@
   if (registerBotBtn) {
     registerBotBtn.addEventListener("click", async () => {
       const botToken = document.getElementById("botTokenInput").value.trim();
+      const chatId = document.getElementById("chatIdInput").value.trim();
       const out = document.getElementById("promoterResult");
       out.className = "panel-output";
-      out.textContent = "Verifying bot...";
+      out.textContent = "Verifying bot & Chat ID...";
       registerBotBtn.disabled = true;
 
       try {
         const res = await fetch("/api/promoters/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ inviteToken: setupToken, botToken })
+          body: JSON.stringify({ inviteToken: setupToken, botToken, chatId })
         });
         const data = await res.json();
         if (!res.ok) {
@@ -274,8 +286,8 @@
         }
 
         out.innerHTML = `
-          <p><strong>1. Connect your bot first:</strong> <a href="${data.botStartUrl}" target="_blank" rel="noopener">Open in Telegram &amp; Press Start</a></p>
-          <p><strong>2. Your Independent Referral Link:</strong> <a href="${data.referralUrl}">${data.referralUrl}</a></p>
+          <p><strong>Your Individual Referral Link:</strong> <a href="${data.referralUrl}">${data.referralUrl}</a></p>
+          <p><strong>Telegram Start Link (backup):</strong> <a href="${data.botStartUrl}" target="_blank" rel="noopener">Open in Telegram &amp; Press Start</a></p>
         `;
       } catch (err) {
         out.className = "panel-output panel-error";
