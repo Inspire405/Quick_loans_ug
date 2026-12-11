@@ -498,6 +498,7 @@ async function initializeDatabase() {
       bot_username TEXT NOT NULL,
       bot_token_encrypted TEXT NOT NULL,
       webhook_secret TEXT NOT NULL,
+      webhook_secret_hash TEXT,
       connect_code_hash TEXT,
       connect_expires_at TIMESTAMPTZ,
       chat_id TEXT,
@@ -533,11 +534,29 @@ async function initializeDatabase() {
       ADD COLUMN IF NOT EXISTS bot_username TEXT,
       ADD COLUMN IF NOT EXISTS bot_token_encrypted TEXT,
       ADD COLUMN IF NOT EXISTS webhook_secret TEXT,
+      ADD COLUMN IF NOT EXISTS webhook_secret_hash TEXT,
       ADD COLUMN IF NOT EXISTS connect_code_hash TEXT,
       ADD COLUMN IF NOT EXISTS connect_expires_at TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS chat_id TEXT,
       ADD COLUMN IF NOT EXISTS connected_at TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()
+  `);
+
+  await pool.query(`
+    DO $$
+    BEGIN
+      IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_name = 'ql_promoters'
+          AND column_name = 'webhook_secret_hash'
+          AND is_nullable = 'NO'
+      ) THEN
+        ALTER TABLE ql_promoters
+          ALTER COLUMN webhook_secret_hash DROP NOT NULL;
+      END IF;
+    END
+    $$;
   `);
 
   await pool.query(`
@@ -676,6 +695,7 @@ app.post(
     const referralCode = "QLP" + randomToken(5).toUpperCase();
     const connectCode = randomToken(16);
     const webhookSecret = randomToken(24);
+    const webhookSecretHash = sha256(webhookSecret);
     const encryptedBotToken = encryptToken(botToken);
 
     const webhookUrl =
@@ -724,16 +744,18 @@ app.post(
            bot_username,
            bot_token_encrypted,
            webhook_secret,
+           webhook_secret_hash,
            connect_code_hash,
            connect_expires_at
          )
-         VALUES ($1, $2, $3, $4, $5, $6, NOW() + INTERVAL '24 hours')`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW() + INTERVAL '24 hours')`,
         [
           promoterId,
           referralCode,
           bot.username,
           encryptedBotToken,
           webhookSecret,
+          webhookSecretHash,
           sha256(connectCode)
         ]
       );
