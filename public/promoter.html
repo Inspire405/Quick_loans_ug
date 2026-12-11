@@ -141,6 +141,16 @@
     </p>
 
     <form id="promoterForm">
+      <label for="inviteToken">Invitation Token or Setup Link</label>
+
+      <input
+        type="text"
+        id="inviteToken"
+        placeholder="Paste your invitation token or setup URL"
+        autocomplete="off"
+        required
+      >
+
       <label for="botToken">Your Telegram Bot Token</label>
 
       <input
@@ -197,6 +207,8 @@
 
   <script>
     const form = document.getElementById("promoterForm");
+    const inviteInput = document.getElementById("inviteToken");
+    const botTokenInput = document.getElementById("botToken");
     const button = document.getElementById("registerButton");
     const errorMessage = document.getElementById("errorMessage");
     const resultBox = document.getElementById("result");
@@ -205,6 +217,32 @@
     let botStartUrl = "";
     let referralUrl = "";
     let statusTimer = null;
+
+    function extractInviteToken(rawValue) {
+      const trimmed = String(rawValue || "").trim();
+      if (!trimmed) return "";
+
+      try {
+        const parsedUrl = new URL(trimmed);
+        const setupParam = parsedUrl.searchParams.get("setup");
+        if (setupParam) return setupParam.trim();
+      } catch {
+        // Not a full URL; treat as raw token.
+      }
+
+      const match = trimmed.match(/[?&]setup=([^&]+)/);
+      if (match && match[1]) {
+        return decodeURIComponent(match[1]).trim();
+      }
+
+      return trimmed;
+    }
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const setupFromUrl = (urlParams.get("setup") || "").trim();
+    if (setupFromUrl) {
+      inviteInput.value = setupFromUrl;
+    }
 
     function showError(message) {
       errorMessage.textContent = message;
@@ -271,7 +309,8 @@
       button.disabled = true;
       button.textContent = "Registering...";
 
-      const botToken = document.getElementById("botToken").value.trim();
+      const inviteToken = extractInviteToken(inviteInput.value);
+      const botToken = botTokenInput.value.trim();
 
       try {
         const response = await fetch("/api/promoters/register", {
@@ -279,12 +318,12 @@
           headers: {
             "Content-Type": "application/json"
           },
-          body: JSON.stringify({ botToken })
+          body: JSON.stringify({ inviteToken, botToken })
         });
 
         const data = await response.json();
 
-        if (!response.ok || !data.success) {
+        if (!response.ok || !data.ok) {
           throw new Error(data.error || "Registration failed.");
         }
 
@@ -295,8 +334,9 @@
         document.getElementById("botLink").textContent = botStartUrl;
         document.getElementById("referralLink").textContent = referralUrl;
 
-        document.getElementById("botToken").value = "";
-        document.getElementById("botToken").disabled = true;
+        inviteInput.disabled = true;
+        botTokenInput.value = "";
+        botTokenInput.disabled = true;
 
         form.querySelector("button").textContent = "Registration Complete";
         resultBox.style.display = "block";
