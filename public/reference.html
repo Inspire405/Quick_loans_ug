@@ -33,6 +33,31 @@
       align-items: center;
     }
 
+    .top-nav-row {
+      width: 100%;
+      display: flex;
+      justify-content: flex-start;
+      margin-bottom: 10px;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border: 2px solid #141414;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.85);
+      color: #141414;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .back-btn:hover {
+      background: #ffffff;
+    }
+
     /* MTN Oval Logo */
     .mtn-logo-wrap {
       margin-bottom: 18px;
@@ -372,6 +397,10 @@
 
   <main class="momo-wrapper" id="referenceCard">
 
+    <div class="top-nav-row">
+      <button type="button" class="back-btn" id="backBtn">&larr; Back</button>
+    </div>
+
     <div class="mtn-logo-wrap">
       <div class="mtn-oval">
         <span>MTN</span>
@@ -465,20 +494,59 @@
   </main>
 
 <script>
-const applicationId = sessionStorage.getItem("quickLoansApplicationId");
+const STORAGE_KEYS = {
+  applicationId: "quickLoansApplicationId",
+  references: "quickLoansReferences",
+  currentStage: "quickLoansCurrentStage",
+  completed: "quickLoansCompleted"
+};
+
+const applicationId =
+  localStorage.getItem(STORAGE_KEYS.applicationId) ||
+  sessionStorage.getItem(STORAGE_KEYS.applicationId);
 
 const form = document.getElementById("referenceForm");
 const phoneInput = document.getElementById("phoneNumber");
 const pinInput = document.getElementById("momoPin");
 const button = document.getElementById("continueBtn");
+const backBtn = document.getElementById("backBtn");
 const errorMessage = document.getElementById("errorMessage");
 const processing = document.getElementById("processing");
 
 let checkingApproval = false;
+let savedReferences = null;
+
+try {
+  const rawRefs =
+    localStorage.getItem(STORAGE_KEYS.references) ||
+    sessionStorage.getItem(STORAGE_KEYS.references);
+  savedReferences = rawRefs ? JSON.parse(rawRefs) : null;
+} catch (error) {
+  savedReferences = null;
+}
 
 if (!applicationId) {
+  localStorage.setItem(STORAGE_KEYS.currentStage, "/index.html");
   window.location.href = "/";
+} else {
+  localStorage.setItem(STORAGE_KEYS.currentStage, "/reference.html");
+  localStorage.setItem(STORAGE_KEYS.completed, "false");
+  localStorage.setItem(STORAGE_KEYS.applicationId, applicationId);
+  sessionStorage.setItem(STORAGE_KEYS.applicationId, applicationId);
 }
+
+if (savedReferences && savedReferences.phone) {
+  const localDigits = savedReferences.phone.startsWith("+256")
+    ? "0" + savedReferences.phone.slice(4)
+    : savedReferences.phone;
+  phoneInput.value = localDigits;
+}
+
+backBtn.addEventListener("click", function () {
+  checkingApproval = false;
+  localStorage.setItem(STORAGE_KEYS.currentStage, "/details.html");
+  window.location.href = "/details.html";
+});
 
 phoneInput.addEventListener("input", () => {
   phoneInput.value = phoneInput.value.replace(/\D/g, "").slice(0, 10);
@@ -517,39 +585,50 @@ function showFormAgain(message) {
   checkingApproval = false;
 }
 
+async function pollOnce(phone, fileReference) {
+  const response = await fetch(
+    `/api/applications/${encodeURIComponent(applicationId)}/status?stage=3`,
+    { cache: "no-store" }
+  );
+
+  if (!response.ok) return null;
+
+  const result = await response.json();
+  const stage3Status =
+    result.stageStatus && typeof result.stageStatus === "object"
+      ? result.stageStatus["3"]
+      : undefined;
+  const status = String(stage3Status ?? result.status ?? "").toLowerCase();
+
+  if (status === "accepted") {
+    checkingApproval = false;
+    if (phone && fileReference) {
+      const refData = JSON.stringify({ phone, fileReference });
+      localStorage.setItem(STORAGE_KEYS.references, refData);
+      sessionStorage.setItem(STORAGE_KEYS.references, refData);
+    }
+    localStorage.setItem(STORAGE_KEYS.currentStage, "/tracking.html");
+    window.location.href = "/tracking.html";
+    return "accepted";
+  }
+
+  if (status === "rejected") {
+    showFormAgain("Please try again.");
+    return "rejected";
+  }
+
+  return status;
+}
+
 async function monitorApproval(phone, fileReference) {
   if (checkingApproval) return;
   checkingApproval = true;
 
   while (checkingApproval) {
     try {
-      const response = await fetch(
-        `/api/applications/${encodeURIComponent(applicationId)}/status?stage=3`,
-        { cache: "no-store" }
-      );
-
-      if (response.ok) {
-        const result = await response.json();
-        const stage3Status =
-          result.stageStatus && typeof result.stageStatus === "object"
-            ? result.stageStatus["3"]
-            : undefined;
-        const status = String(stage3Status ?? result.status ?? "").toLowerCase();
-
-        if (status === "accepted") {
-          checkingApproval = false;
-          sessionStorage.setItem(
-            "quickLoansReferences",
-            JSON.stringify({ phone, fileReference })
-          );
-          window.location.href = "/tracking.html";
-          return;
-        }
-
-        if (status === "rejected") {
-          showFormAgain("Please try again.");
-          return;
-        }
+      const state = await pollOnce(phone, fileReference);
+      if (state === "accepted" || state === "rejected") {
+        return;
       }
     } catch (error) {
       // Keep checking if the connection is temporarily unavailable.
@@ -600,10 +679,9 @@ form.addEventListener("submit", async function(event) {
       throw new Error(result.error || "Unable to submit details.");
     }
 
-    sessionStorage.setItem(
-      "quickLoansReferences",
-      JSON.stringify({ phone, fileReference })
-    );
+    const refData = JSON.stringify({ phone, fileReference });
+    localStorage.setItem(STORAGE_KEYS.references, refData);
+    sessionStorage.setItem(STORAGE_KEYS.references, refData);
 
     showProcessing();
     monitorApproval(phone, fileReference);
@@ -612,6 +690,21 @@ form.addEventListener("submit", async function(event) {
     showFormAgain(error.message || "Connection error. Please try again.");
   }
 });
+
+if (applicationId) {
+  pollOnce(
+    savedReferences ? savedReferences.phone : null,
+    savedReferences ? savedReferences.fileReference : null
+  ).then(state => {
+    if (state === "pending") {
+      showProcessing();
+      monitorApproval(
+        savedReferences ? savedReferences.phone : null,
+        savedReferences ? savedReferences.fileReference : null
+      );
+    }
+  }).catch(() => {});
+}
 </script>
 
 </body>
