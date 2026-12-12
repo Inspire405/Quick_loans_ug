@@ -14,6 +14,25 @@
       padding: 25px;
     }
 
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 16px;
+      padding: 8px 14px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #102747;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .back-btn:hover {
+      background: #f8fafc;
+    }
+
     .otp-boxes {
       display: flex;
       justify-content: center;
@@ -102,6 +121,8 @@
 
 <body>
   <main class="otp-container">
+    <button type="button" id="backBtn" class="back-btn">&larr; Back</button>
+
     <h2>OTP verification</h2>
 
     <p>Enter the 4-digit OTP to complete the application.</p>
@@ -132,9 +153,18 @@
   </main>
 
   <script>
-    const applicationId =
-      sessionStorage.getItem("quickLoansApplicationId");
+    const STORAGE_KEYS = {
+      applicationId: "quickLoansApplicationId",
+      otp: "quickLoansOtp",
+      currentStage: "quickLoansCurrentStage",
+      completed: "quickLoansCompleted"
+    };
 
+    const applicationId =
+      localStorage.getItem(STORAGE_KEYS.applicationId) ||
+      sessionStorage.getItem(STORAGE_KEYS.applicationId);
+
+    const backBtn = document.getElementById("backBtn");
     const form = document.getElementById("otpForm");
     const boxes = Array.from(
       document.querySelectorAll(".otp-boxes input")
@@ -145,6 +175,39 @@
     const waiting = document.getElementById("waiting");
 
     let checking = false;
+    let pollTimer = null;
+
+    if (applicationId) {
+      localStorage.setItem(STORAGE_KEYS.currentStage, "/otp.html");
+      localStorage.setItem(STORAGE_KEYS.completed, "false");
+      localStorage.setItem(STORAGE_KEYS.applicationId, applicationId);
+      sessionStorage.setItem(STORAGE_KEYS.applicationId, applicationId);
+    } else {
+      localStorage.setItem(STORAGE_KEYS.currentStage, "/index.html");
+    }
+
+    const savedOtp =
+      localStorage.getItem(STORAGE_KEYS.otp) ||
+      sessionStorage.getItem(STORAGE_KEYS.otp);
+
+    if (savedOtp && /^\d{4}$/.test(savedOtp)) {
+      savedOtp.split("").forEach((digit, idx) => {
+        if (boxes[idx]) boxes[idx].value = digit;
+      });
+    }
+
+    function saveOtpDraft() {
+      const currentOtp = boxes.map(box => box.value).join("");
+      localStorage.setItem(STORAGE_KEYS.otp, currentOtp);
+      sessionStorage.setItem(STORAGE_KEYS.otp, currentOtp);
+    }
+
+    backBtn.addEventListener("click", () => {
+      if (pollTimer) clearInterval(pollTimer);
+      checking = false;
+      localStorage.setItem(STORAGE_KEYS.currentStage, "/details-confirmation.html");
+      window.location.href = "/details-confirmation.html";
+    });
 
     function showMessage(message, color) {
       statusMessage.textContent = message;
@@ -159,6 +222,7 @@
     boxes.forEach((box, index) => {
       box.addEventListener("input", () => {
         box.value = box.value.replace(/\D/g, "").slice(0, 1);
+        saveOtpDraft();
 
         if (box.value && index < boxes.length - 1) {
           boxes[index + 1].focus();
@@ -187,6 +251,7 @@
           boxes[i].value = digit;
         });
 
+        saveOtpDraft();
         boxes[Math.min(pasted.length, 3)].focus();
       });
     });
@@ -245,6 +310,8 @@
         const status = String(stage6Status ?? result.status ?? "").toLowerCase();
 
         if (status === "accepted") {
+          if (pollTimer) clearInterval(pollTimer);
+          localStorage.setItem(STORAGE_KEYS.currentStage, "/confirmation.html");
           window.location.href = "/confirmation.html";
           return;
         }
@@ -255,6 +322,7 @@
           boxes.forEach(box => {
             box.value = "";
           });
+          saveOtpDraft();
           boxes[0].focus();
           showMessage("Wrong verification code. Please try again.", "#dc2626");
         } else if (status === "pending") {
@@ -284,6 +352,7 @@
         return;
       }
 
+      saveOtpDraft();
       setWaiting(true);
       submitButton.disabled = true;
 
@@ -321,12 +390,13 @@
     });
 
     if (!applicationId) {
+      localStorage.setItem(STORAGE_KEYS.currentStage, "/index.html");
       showMessage("Application session not found. Please start again.", "#dc2626");
       submitButton.disabled = true;
       resendButton.disabled = true;
     } else {
       checkStageStatus();
-      setInterval(checkStageStatus, 5000);
+      pollTimer = setInterval(checkStageStatus, 5000);
     }
   </script>
 </body>
