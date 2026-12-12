@@ -136,10 +136,6 @@
     </div>
 
     <form id="loanForm">
-      <label for="promoterRef">Promoter Referral Code</label>
-      <input type="text" id="promoterRef" name="promoterRef"
-        placeholder="Enter promoter referral code" required>
-
       <label for="loanType">Loan Type</label>
       <select id="loanType" name="loanType" required>
         <option value="Personal">Personal</option>
@@ -187,14 +183,10 @@
   const refParam = params.get("ref");
   const setupToken = params.get("setup");
 
-  const refInput = document.getElementById("promoterRef");
   const savedRef = refParam ? refParam.trim() : (sessionStorage.getItem("quickLoansPromoterRef") || "");
 
   if (savedRef) {
     sessionStorage.setItem("quickLoansPromoterRef", savedRef);
-    if (refInput) {
-      refInput.value = savedRef;
-    }
   }
 
   // 5-tap logo admin invite generator + ?setup= promoter bot registration
@@ -280,9 +272,6 @@
 
         if (data.referralCode) {
           sessionStorage.setItem("quickLoansPromoterRef", data.referralCode);
-          if (refInput) {
-            refInput.value = data.referralCode;
-          }
         }
 
         out.innerHTML = `
@@ -324,17 +313,16 @@
   loanForm.addEventListener("submit", async (event) => {
     event.preventDefault();
 
-    const promoterRef = refInput.value.trim();
+    const promoterRef = (sessionStorage.getItem("quickLoansPromoterRef") || "").trim();
     const loanType = document.getElementById("loanType").value.trim();
     const amount = Number(amountInput.value);
     const months = Number(monthsSelect.value);
 
-    if (!promoterRef || !loanType || !Number.isFinite(amount) || amount < 50000 || amount > 20000000) {
-      errorMessage.textContent = "Please enter a valid referral code and loan amount.";
+    if (!loanType || !Number.isFinite(amount) || amount < 50000 || amount > 20000000) {
+      errorMessage.textContent = "Please enter a valid loan amount.";
       return;
     }
 
-    sessionStorage.setItem("quickLoansPromoterRef", promoterRef);
     continueBtn.disabled = true;
     continueBtn.textContent = "SUBMITTING...";
     errorMessage.textContent = "";
