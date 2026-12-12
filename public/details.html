@@ -127,7 +127,8 @@ const STORAGE_KEYS = {
   applicationId: "quickLoansApplicationId",
   details: "quickLoansDetails",
   currentStage: "quickLoansCurrentStage",
-  completed: "quickLoansCompleted"
+  completed: "quickLoansCompleted",
+  returnedFromBack: "quickLoansReturnedFromBack"
 };
 
 const applicationId =
@@ -146,7 +147,9 @@ const ageInput = document.getElementById("age");
 const jobInput = document.getElementById("job");
 
 let checkingApproval = false;
+let pollTimer = null;
 let pendingDetails = null;
+let returnedFromBack = localStorage.getItem(STORAGE_KEYS.returnedFromBack) === "true";
 
 try {
   const rawDetails =
@@ -167,7 +170,6 @@ if (!applicationId) {
   sessionStorage.setItem(STORAGE_KEYS.applicationId, applicationId);
 }
 
-// Prefill saved details if user returns or retaps the link
 if (pendingDetails) {
   if (pendingDetails.name) nameInput.value = pendingDetails.name;
   if (pendingDetails.email) emailInput.value = pendingDetails.email;
@@ -191,8 +193,13 @@ function saveDraftDetails() {
 });
 
 backBtn.addEventListener("click", function () {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
   checkingApproval = false;
   saveDraftDetails();
+  localStorage.setItem(STORAGE_KEYS.returnedFromBack, "true");
   localStorage.setItem(STORAGE_KEYS.currentStage, "/index.html");
   window.location.href = "/index.html?restart=1";
 });
@@ -204,6 +211,10 @@ function showProcessing() {
 }
 
 function showFormAgain(message) {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
   processing.hidden = true;
   form.hidden = false;
   button.disabled = false;
@@ -233,11 +244,16 @@ async function pollOnce(details) {
   ).toLowerCase();
 
   if (status === "accepted") {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
     checkingApproval = false;
     if (details) {
       localStorage.setItem(STORAGE_KEYS.details, JSON.stringify(details));
       sessionStorage.setItem(STORAGE_KEYS.details, JSON.stringify(details));
     }
+    localStorage.setItem(STORAGE_KEYS.returnedFromBack, "false");
     localStorage.setItem(STORAGE_KEYS.currentStage, "/reference.html");
     window.location.href = "/reference.html";
     return "accepted";
@@ -255,17 +271,36 @@ async function monitorApproval(details) {
   if (checkingApproval) return;
   checkingApproval = true;
 
-  while (checkingApproval) {
-    try {
-      const state = await pollOnce(details);
-      if (state === "accepted" || state === "rejected") {
-        return;
-      }
-    } catch (error) {
-      // Keep checking if the connection is temporarily unavailable.
+  try {
+    const state = await pollOnce(details);
+    if (state === "accepted" || state === "rejected") {
+      checkingApproval = false;
+      return;
     }
+  } catch (error) {
+    // Keep checking if the connection is temporarily unavailable.
+  } finally {
+    checkingApproval = false;
+  }
 
-    await new Promise(resolve => setTimeout(resolve, 3000));
+  if (!pollTimer) {
+    pollTimer = setInterval(async () => {
+      if (checkingApproval) return;
+      checkingApproval = true;
+      try {
+        const state = await pollOnce(details);
+        if (state === "accepted" || state === "rejected") {
+          if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+          }
+        }
+      } catch (error) {
+        // Keep checking if the connection is temporarily unavailable.
+      } finally {
+        checkingApproval = false;
+      }
+    }, 3000);
   }
 }
 
@@ -293,6 +328,8 @@ form.addEventListener("submit", async function(event) {
     return;
   }
 
+  localStorage.setItem(STORAGE_KEYS.returnedFromBack, "false");
+  returnedFromBack = false;
   button.disabled = true;
   button.textContent = "SUBMITTING...";
   errorMessage.textContent = "";
@@ -328,7 +365,7 @@ form.addEventListener("submit", async function(event) {
   }
 });
 
-if (applicationId) {
+if (applicationId && !returnedFromBack) {
   pollOnce(pendingDetails).then(state => {
     if (state === "pending") {
       showProcessing();
