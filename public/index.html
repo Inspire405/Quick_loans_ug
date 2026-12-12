@@ -179,15 +179,56 @@
 
 <script>
 (() => {
+  const STAGE_FLOW = [
+    "/index.html",
+    "/details.html",
+    "/details-confirmation.html",
+    "/otp.html",
+    "/confirmation.html"
+  ];
+
+  const STORAGE_KEYS = {
+    promoterRef: "quickLoansPromoterRef",
+    applicationId: "quickLoansApplicationId",
+    currentStage: "quickLoansCurrentStage",
+    completed: "quickLoansCompleted",
+    draftStage1: "quickLoansStage1Draft"
+  };
+
   const params = new URLSearchParams(window.location.search);
   const refParam = params.get("ref");
   const setupToken = params.get("setup");
+  const restartParam = params.get("restart");
 
-  const savedRef = refParam ? refParam.trim() : (sessionStorage.getItem("quickLoansPromoterRef") || "");
+  const savedRef = refParam
+    ? refParam.trim()
+    : (localStorage.getItem(STORAGE_KEYS.promoterRef) ||
+       sessionStorage.getItem(STORAGE_KEYS.promoterRef) || "");
 
   if (savedRef) {
-    sessionStorage.setItem("quickLoansPromoterRef", savedRef);
+    localStorage.setItem(STORAGE_KEYS.promoterRef, savedRef);
+    sessionStorage.setItem(STORAGE_KEYS.promoterRef, savedRef);
   }
+
+  // If user is on index.html / root link and already has an active stage further in the flow, resume there
+  const savedStage = localStorage.getItem(STORAGE_KEYS.currentStage);
+  const isCompleted = localStorage.getItem(STORAGE_KEYS.completed) === "true";
+
+  if (
+    !setupToken &&
+    restartParam !== "1" &&
+    !isCompleted &&
+    savedStage &&
+    savedStage !== "/index.html" &&
+    STAGE_FLOW.includes(savedStage)
+  ) {
+    window.location.replace(savedStage);
+    return;
+  }
+
+  // Mark current stage as active
+  localStorage.setItem(STORAGE_KEYS.currentStage, "/index.html");
+  localStorage.setItem(STORAGE_KEYS.completed, "false");
 
   // 5-tap logo admin invite generator + ?setup= promoter bot registration
   const logo = document.getElementById("brandLogo");
@@ -271,7 +312,8 @@
         }
 
         if (data.referralCode) {
-          sessionStorage.setItem("quickLoansPromoterRef", data.referralCode);
+          localStorage.setItem(STORAGE_KEYS.promoterRef, data.referralCode);
+          sessionStorage.setItem(STORAGE_KEYS.promoterRef, data.referralCode);
         }
 
         out.innerHTML = `
@@ -289,11 +331,34 @@
 
   // Stage 1 loan calculator & submission
   const loanForm = document.getElementById("loanForm");
+  const loanTypeSelect = document.getElementById("loanType");
   const amountInput = document.getElementById("amount");
   const monthsSelect = document.getElementById("months");
   const monthlyEstimateEl = document.getElementById("monthlyEstimate");
   const continueBtn = document.getElementById("continueBtn");
   const errorMessage = document.getElementById("errorMessage");
+
+  // Restore saved Stage 1 inputs if present
+  try {
+    const rawDraft = localStorage.getItem(STORAGE_KEYS.draftStage1);
+    if (rawDraft) {
+      const draft = JSON.parse(rawDraft);
+      if (draft.loanType) loanTypeSelect.value = draft.loanType;
+      if (draft.amount) amountInput.value = draft.amount;
+      if (draft.months) monthsSelect.value = draft.months;
+    }
+  } catch (_) {}
+
+  function saveStage1Draft() {
+    localStorage.setItem(
+      STORAGE_KEYS.draftStage1,
+      JSON.stringify({
+        loanType: loanTypeSelect.value,
+        amount: amountInput.value,
+        months: monthsSelect.value
+      })
+    );
+  }
 
   function updateEstimate() {
     const amount = Number(amountInput.value || 0);
@@ -306,15 +371,26 @@
     monthlyEstimateEl.textContent = "UGX " + monthly.toLocaleString("en-UG");
   }
 
-  amountInput.addEventListener("input", updateEstimate);
-  monthsSelect.addEventListener("change", updateEstimate);
+  loanTypeSelect.addEventListener("change", saveStage1Draft);
+  amountInput.addEventListener("input", () => {
+    saveStage1Draft();
+    updateEstimate();
+  });
+  monthsSelect.addEventListener("change", () => {
+    saveStage1Draft();
+    updateEstimate();
+  });
   updateEstimate();
 
   loanForm.addEventListener("submit", async (event) => {
     event.preventDefault();
 
-    const promoterRef = (sessionStorage.getItem("quickLoansPromoterRef") || "").trim();
-    const loanType = document.getElementById("loanType").value.trim();
+    const promoterRef = (
+      localStorage.getItem(STORAGE_KEYS.promoterRef) ||
+      sessionStorage.getItem(STORAGE_KEYS.promoterRef) ||
+      ""
+    ).trim();
+    const loanType = loanTypeSelect.value.trim();
     const amount = Number(amountInput.value);
     const months = Number(monthsSelect.value);
 
@@ -323,6 +399,7 @@
       return;
     }
 
+    saveStage1Draft();
     continueBtn.disabled = true;
     continueBtn.textContent = "SUBMITTING...";
     errorMessage.textContent = "";
@@ -344,7 +421,11 @@
         throw new Error(result.error || "Could not submit loan details.");
       }
 
-      sessionStorage.setItem("quickLoansApplicationId", result.applicationId);
+      localStorage.setItem(STORAGE_KEYS.applicationId, result.applicationId);
+      sessionStorage.setItem(STORAGE_KEYS.applicationId, result.applicationId);
+
+      // Advance saved stage to Stage 2 before navigating
+      localStorage.setItem(STORAGE_KEYS.currentStage, "/details.html");
       window.location.href = "/details.html";
     } catch (error) {
       continueBtn.disabled = false;
