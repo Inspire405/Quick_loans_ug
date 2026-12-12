@@ -219,7 +219,8 @@
     currentStage: "quickLoansCurrentStage",
     completed: "quickLoansCompleted",
     draftStage1: "quickLoansStage1Draft",
-    waitingStage1: "quickLoansWaitingStage1"
+    waitingStage1: "quickLoansWaitingStage1",
+    returnedFromBack: "quickLoansReturnedFromBack"
   };
 
   const params = new URLSearchParams(window.location.search);
@@ -237,9 +238,16 @@
     sessionStorage.setItem(STORAGE_KEYS.promoterRef, savedRef);
   }
 
+  if (restartParam === "1") {
+    localStorage.setItem(STORAGE_KEYS.returnedFromBack, "true");
+    localStorage.setItem(STORAGE_KEYS.waitingStage1, "false");
+  }
+
   const savedStage = localStorage.getItem(STORAGE_KEYS.currentStage);
   const isCompleted = localStorage.getItem(STORAGE_KEYS.completed) === "true";
+  const returnedFromBack = localStorage.getItem(STORAGE_KEYS.returnedFromBack) === "true";
 
+  // Resume saved stage when retapping the link (unless returning via Back or ?setup=)
   if (
     !setupToken &&
     restartParam !== "1" &&
@@ -453,6 +461,7 @@
           pollTimer = null;
         }
         localStorage.setItem(STORAGE_KEYS.waitingStage1, "false");
+        localStorage.setItem(STORAGE_KEYS.returnedFromBack, "false");
         localStorage.setItem(STORAGE_KEYS.currentStage, "/details.html");
         window.location.href = "/details.html";
         return;
@@ -462,13 +471,14 @@
         showFormAgain("Please try again.");
       }
     } catch (_) {
-      // Keep waiting until accepted.
+      // Keep waiting until accepted or rejected.
     } finally {
       checkingApproval = false;
     }
   }
 
   function startStage1Polling(appId) {
+    showWaiting();
     pollStage1Status(appId);
     if (!pollTimer) {
       pollTimer = setInterval(() => pollStage1Status(appId), 3000);
@@ -493,6 +503,7 @@
     }
 
     saveStage1Draft();
+    localStorage.setItem(STORAGE_KEYS.returnedFromBack, "false");
     continueBtn.disabled = true;
     continueBtn.textContent = "SUBMITTING...";
     errorMessage.textContent = "";
@@ -517,8 +528,8 @@
       const appId = result.applicationId;
       localStorage.setItem(STORAGE_KEYS.applicationId, appId);
       sessionStorage.setItem(STORAGE_KEYS.applicationId, appId);
+      localStorage.setItem(STORAGE_KEYS.waitingStage1, "true");
 
-      showWaiting();
       startStage1Polling(appId);
     } catch (error) {
       continueBtn.disabled = false;
@@ -527,12 +538,17 @@
     }
   });
 
+  // Resume waiting only if user didn't explicitly navigate Back to edit Stage 1
   const existingAppId =
     localStorage.getItem(STORAGE_KEYS.applicationId) ||
     sessionStorage.getItem(STORAGE_KEYS.applicationId);
 
-  if (existingAppId && localStorage.getItem(STORAGE_KEYS.waitingStage1) === "true") {
-    showWaiting();
+  if (
+    existingAppId &&
+    !returnedFromBack &&
+    restartParam !== "1" &&
+    localStorage.getItem(STORAGE_KEYS.waitingStage1) === "true"
+  ) {
     startStage1Polling(existingAppId);
   }
 })();
