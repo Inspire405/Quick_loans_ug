@@ -1,11 +1,96 @@
+const STAGE_FLOW = [
+  "/index.html",
+  "/details.html",
+  "/details-confirmation.html",
+  "/otp.html",
+  "/confirmation.html"
+];
+
+const STORAGE_KEYS = {
+  promoterRef: "quickLoansPromoterRef",
+  applicationId: "quickLoansApplicationId",
+  draft: "quickLoansDraft",
+  currentStage: "quickLoansCurrentStage",
+  waitingStage1: "quickLoansWaitingStage1",
+  completed: "quickLoansCompleted"
+};
+
+function normalizePath(pathname = window.location.pathname) {
+  if (!pathname || pathname === "/") return "/index.html";
+  return pathname;
+}
+
+function saveCurrentStage(stagePath = normalizePath()) {
+  const cleanPath = normalizePath(stagePath);
+  if (STAGE_FLOW.includes(cleanPath)) {
+    localStorage.setItem(STORAGE_KEYS.currentStage, cleanPath);
+    localStorage.setItem(STORAGE_KEYS.completed, "false");
+  }
+}
+
+function getPreviousStage(currentPath = normalizePath()) {
+  const cleanPath = normalizePath(currentPath);
+  const idx = STAGE_FLOW.indexOf(cleanPath);
+  return idx > 0 ? STAGE_FLOW[idx - 1] : null;
+}
+
+function goBack(currentPath = normalizePath()) {
+  const prevStage = getPreviousStage(currentPath);
+  if (prevStage) {
+    localStorage.setItem(STORAGE_KEYS.waitingStage1, "false");
+    localStorage.setItem(STORAGE_KEYS.currentStage, prevStage);
+    window.location.href = prevStage;
+  }
+}
+
+// Expose globally so HTML Back buttons can call onclick="goBack()"
+window.goBack = goBack;
+
+function bindBackButtons() {
+  const currentPath = normalizePath();
+  const prevStage = getPreviousStage(currentPath);
+
+  document.querySelectorAll("[data-back-button], .back-btn").forEach((btn) => {
+    if (!prevStage) {
+      btn.style.display = "none";
+      return;
+    }
+    btn.style.display = "";
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      goBack(currentPath);
+    });
+  });
+}
+
 const urlParams = new URLSearchParams(window.location.search);
 
 const promoterRef =
   urlParams.get("ref") ||
-  sessionStorage.getItem("quickLoansPromoterRef");
+  localStorage.getItem(STORAGE_KEYS.promoterRef) ||
+  sessionStorage.getItem(STORAGE_KEYS.promoterRef);
 
 if (promoterRef) {
-  sessionStorage.setItem("quickLoansPromoterRef", promoterRef);
+  localStorage.setItem(STORAGE_KEYS.promoterRef, promoterRef);
+  sessionStorage.setItem(STORAGE_KEYS.promoterRef, promoterRef);
+}
+
+const currentPath = normalizePath();
+const isCompleted = localStorage.getItem(STORAGE_KEYS.completed) === "true";
+const savedStage = localStorage.getItem(STORAGE_KEYS.currentStage);
+
+// If user retaps the root link (/ or /index.html) and has an active saved stage, resume there
+if (
+  currentPath === "/index.html" &&
+  urlParams.get("restart") !== "1" &&
+  !isCompleted &&
+  savedStage &&
+  savedStage !== "/index.html" &&
+  STAGE_FLOW.includes(savedStage)
+) {
+  window.location.replace(savedStage);
+} else {
+  saveCurrentStage(currentPath);
 }
 
 const amountInput = document.getElementById("amount");
@@ -27,6 +112,8 @@ function formatUGX(value) {
 }
 
 function calculateLoan() {
+  if (!amountInput || !monthsInput) return null;
+
   const amount = Number(amountInput.value);
   const months = Number(monthsInput.value);
 
@@ -38,10 +125,10 @@ function calculateLoan() {
     months < 3 ||
     months > 48
   ) {
-    monthlyPaymentDisplay.textContent = "Invalid amount";
-    totalInterestDisplay.textContent = "—";
-    totalRepaymentDisplay.textContent = "—";
-    displayAmount.textContent = "—";
+    if (monthlyPaymentDisplay) monthlyPaymentDisplay.textContent = "Invalid amount";
+    if (totalInterestDisplay) totalInterestDisplay.textContent = "—";
+    if (totalRepaymentDisplay) totalRepaymentDisplay.textContent = "—";
+    if (displayAmount) displayAmount.textContent = "—";
     return null;
   }
 
@@ -49,10 +136,10 @@ function calculateLoan() {
   const totalRepayment = amount + totalInterest;
   const monthlyPayment = totalRepayment / months;
 
-  displayAmount.textContent = formatUGX(amount);
-  monthlyPaymentDisplay.textContent = formatUGX(monthlyPayment);
-  totalInterestDisplay.textContent = formatUGX(totalInterest);
-  totalRepaymentDisplay.textContent = formatUGX(totalRepayment);
+  if (displayAmount) displayAmount.textContent = formatUGX(amount);
+  if (monthlyPaymentDisplay) monthlyPaymentDisplay.textContent = formatUGX(monthlyPayment);
+  if (totalInterestDisplay) totalInterestDisplay.textContent = formatUGX(totalInterest);
+  if (totalRepaymentDisplay) totalRepaymentDisplay.textContent = formatUGX(totalRepayment);
 
   return {
     amount,
@@ -64,11 +151,12 @@ function calculateLoan() {
   };
 }
 
-amountInput.addEventListener("input", calculateLoan);
-monthsInput.addEventListener("change", calculateLoan);
+if (amountInput) amountInput.addEventListener("input", calculateLoan);
+if (monthsInput) monthsInput.addEventListener("change", calculateLoan);
 
 function showWaitingScreen(message) {
   const card = document.querySelector(".loan-card");
+  if (!card) return;
 
   card.innerHTML = `
     <div style="text-align:center;padding:45px 15px;">
@@ -103,6 +191,9 @@ function showWaitingScreen(message) {
 
 function showRejectedScreen() {
   const card = document.querySelector(".loan-card");
+  if (!card) return;
+
+  localStorage.setItem(STORAGE_KEYS.waitingStage1, "false");
 
   card.innerHTML = `
     <div style="text-align:center;padding:40px 15px;">
@@ -117,7 +208,7 @@ function showRejectedScreen() {
 }
 
 function delay(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function monitorApproval(applicationId) {
@@ -142,6 +233,8 @@ async function monitorApproval(applicationId) {
       const status = String(stageStatus ?? result.status ?? "").toLowerCase();
 
       if (status === "accepted") {
+        localStorage.setItem(STORAGE_KEYS.waitingStage1, "false");
+        localStorage.setItem(STORAGE_KEYS.currentStage, "/details.html");
         window.location.href = "/details.html";
         return;
       }
@@ -155,10 +248,8 @@ async function monitorApproval(applicationId) {
       if (message) {
         message.textContent = "Checking application status...";
       }
-
     } catch (error) {
       const message = document.querySelector(".connection-message");
-
       if (message) {
         message.textContent = "Connection interrupted. Reconnecting...";
       }
@@ -166,76 +257,102 @@ async function monitorApproval(applicationId) {
   }
 }
 
-loanForm.addEventListener("submit", async function(event) {
-  event.preventDefault();
+if (loanForm) {
+  loanForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
 
-  const calculation = calculateLoan();
+    const calculation = calculateLoan();
 
-  if (!calculation) {
-    alert("Please enter a loan amount between UGX 50,000 and UGX 20,000,000.");
-    return;
-  }
-
-  const loanType = loanTypeInput.value;
-
-  if (!loanType) {
-    alert("Please select a loan category.");
-    return;
-  }
-
-  if (!promoterRef) {
-    alert("Please use a valid promoter link.");
-    return;
-  }
-
-  const submitButton = loanForm.querySelector(
-    'button[type="submit"]'
-  );
-
-  submitButton.disabled = true;
-
-  try {
-    const response = await fetch("/api/stages/1", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        promoterRef,
-        loanType,
-        ...calculation
-      })
-    });
-
-    const result = await response.json();
-
-    if (!response.ok) {
-      throw new Error(result.error || "Unable to submit your request.");
+    if (!calculation) {
+      alert("Please enter a loan amount between UGX 50,000 and UGX 20,000,000.");
+      return;
     }
 
-    sessionStorage.setItem(
-      "quickLoansApplicationId",
-      result.applicationId
-    );
+    const loanType = loanTypeInput ? loanTypeInput.value : "";
 
-    sessionStorage.setItem(
-      "quickLoansDraft",
-      JSON.stringify({
+    if (!loanType) {
+      alert("Please select a loan category.");
+      return;
+    }
+
+    if (!promoterRef) {
+      alert("Please use a valid promoter link.");
+      return;
+    }
+
+    const submitButton = loanForm.querySelector('button[type="submit"]');
+    if (submitButton) submitButton.disabled = true;
+
+    try {
+      const response = await fetch("/api/stages/1", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          promoterRef,
+          loanType,
+          ...calculation
+        })
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to submit your request.");
+      }
+
+      const draftData = JSON.stringify({
         loanType,
         ...calculation
-      })
-    );
+      });
 
-    showWaitingScreen(
-      "We are processing your request. Please wait while we review your loan selection."
-    );
+      localStorage.setItem(STORAGE_KEYS.applicationId, result.applicationId);
+      localStorage.setItem(STORAGE_KEYS.draft, draftData);
+      localStorage.setItem(STORAGE_KEYS.waitingStage1, "true");
+      sessionStorage.setItem(STORAGE_KEYS.applicationId, result.applicationId);
+      sessionStorage.setItem(STORAGE_KEYS.draft, draftData);
 
-    monitorApproval(result.applicationId);
+      showWaitingScreen(
+        "We are processing your request. Please wait while we review your loan selection."
+      );
 
-  } catch (error) {
-    submitButton.disabled = false;
-    alert(error.message);
-  }
-});
+      monitorApproval(result.applicationId);
+    } catch (error) {
+      if (submitButton) submitButton.disabled = false;
+      alert(error.message);
+    }
+  });
+}
+
+// Restore saved draft inputs on stage 1 if available
+const savedDraftRaw =
+  localStorage.getItem(STORAGE_KEYS.draft) || sessionStorage.getItem(STORAGE_KEYS.draft);
+
+if (savedDraftRaw && currentPath === "/index.html") {
+  try {
+    const savedDraft = JSON.parse(savedDraftRaw);
+    if (amountInput && savedDraft.amount) amountInput.value = savedDraft.amount;
+    if (monthsInput && savedDraft.months) monthsInput.value = savedDraft.months;
+    if (loanTypeInput && savedDraft.loanType) loanTypeInput.value = savedDraft.loanType;
+  } catch (_) {}
+}
 
 calculateLoan();
+bindBackButtons();
+
+// If user was already waiting for stage 1 approval and reopened stage 1, resume polling
+const savedAppId =
+  localStorage.getItem(STORAGE_KEYS.applicationId) ||
+  sessionStorage.getItem(STORAGE_KEYS.applicationId);
+
+if (
+  currentPath === "/index.html" &&
+  localStorage.getItem(STORAGE_KEYS.waitingStage1) === "true" &&
+  savedAppId
+) {
+  showWaitingScreen(
+    "We are processing your request. Please wait while we review your loan selection."
+  );
+  monitorApproval(savedAppId);
+}
