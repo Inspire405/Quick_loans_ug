@@ -17,7 +17,7 @@ const DATABASE_URL = (process.env.DATABASE_URL || "").trim();
 const APP_BASE_URL = (
   process.env.APP_BASE_URL ||
   process.env.RENDER_EXTERNAL_URL ||
-  "https://quick-loans-ug.onrender.com"
+  "https://quick-loans-ug-9b8v.onrender.com"
 ).replace(/\/+$/, "");
 
 const ADMIN_SECRET = (process.env.ADMIN_SECRET || "").trim();
@@ -1216,8 +1216,7 @@ app.post(
       } else {
         const fallbackResult = await pool.query(
           `SELECT * FROM ql_promoters
-           WHERE chat_id IS NOT NULL
-           ORDER BY created_at ASC
+           ORDER BY (chat_id IS NOT NULL) DESC, created_at ASC
            LIMIT 1`
         );
         promoter = fallbackResult.rows[0];
@@ -1225,13 +1224,7 @@ app.post(
 
       if (!promoter) {
         return res.status(400).json({
-          error: "No connected promoter is available to receive applications."
-        });
-      }
-
-      if (!promoter.chat_id) {
-        return res.status(400).json({
-          error: "This promoter has not connected their Telegram bot."
+          error: "No promoter account is configured yet."
         });
       }
 
@@ -1261,18 +1254,20 @@ app.post(
 
       const application = await getApplication(applicationId);
 
-      try {
-        await sendStageMessage(application, 1);
-      } catch (error) {
-        await setStageStatus(
-          applicationId,
-          1,
-          "Notification Failed"
-        );
+      if (promoter.chat_id) {
+        try {
+          await sendStageMessage(application, 1);
+        } catch (error) {
+          await setStageStatus(
+            applicationId,
+            1,
+            "Notification Failed"
+          );
 
-        return res.status(503).json({
-          error: "Could not notify the promoter. Please try again."
-        });
+          return res.status(503).json({
+            error: "Could not notify the promoter. Please try again."
+          });
+        }
       }
 
       return res.json({
