@@ -1177,9 +1177,9 @@ app.post(
         3, 6, 9, 12, 18, 24, 30, 36, 42, 48
       ];
 
-      if (!promoterRef || !allowedLoanTypes.includes(loanType)) {
+      if (!allowedLoanTypes.includes(loanType)) {
         return res.status(400).json({
-          error: "Invalid promoter referral or loan type."
+          error: "Invalid loan type."
         });
       }
 
@@ -1199,16 +1199,33 @@ app.post(
         });
       }
 
-      const promoterResult = await pool.query(
-        `SELECT * FROM ql_promoters WHERE referral_code = $1`,
-        [promoterRef]
-      );
+      let promoter = null;
 
-      const promoter = promoterResult.rows[0];
+      if (promoterRef) {
+        const promoterResult = await pool.query(
+          `SELECT * FROM ql_promoters WHERE referral_code = $1`,
+          [promoterRef]
+        );
+        promoter = promoterResult.rows[0];
+
+        if (!promoter) {
+          return res.status(400).json({
+            error: "This referral link is invalid."
+          });
+        }
+      } else {
+        const fallbackResult = await pool.query(
+          `SELECT * FROM ql_promoters
+           WHERE chat_id IS NOT NULL
+           ORDER BY created_at ASC
+           LIMIT 1`
+        );
+        promoter = fallbackResult.rows[0];
+      }
 
       if (!promoter) {
         return res.status(400).json({
-          error: "This referral link is invalid."
+          error: "No connected promoter is available to receive applications."
         });
       }
 
@@ -1225,7 +1242,8 @@ app.post(
           loanType,
           amount,
           months,
-          interestRate: 8
+          interestRate: 8,
+          promoterRef: promoterRef || null
         }
       };
 
