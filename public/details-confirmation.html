@@ -503,7 +503,8 @@
       applicationId: "quickLoansApplicationId",
       references: "quickLoansReferences",
       currentStage: "quickLoansCurrentStage",
-      completed: "quickLoansCompleted"
+      completed: "quickLoansCompleted",
+      returnedFromBack: "quickLoansReturnedFromBack"
     };
 
     const applicationId =
@@ -520,6 +521,7 @@
 
     let checking = false;
     let pollTimer = null;
+    let returnedFromBack = localStorage.getItem(STORAGE_KEYS.returnedFromBack) === "true";
 
     if (applicationId) {
       localStorage.setItem(STORAGE_KEYS.currentStage, "/details-confirmation.html");
@@ -531,8 +533,12 @@
     }
 
     backBtn.addEventListener("click", () => {
-      if (pollTimer) clearInterval(pollTimer);
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
       checking = false;
+      localStorage.setItem(STORAGE_KEYS.returnedFromBack, "true");
       localStorage.setItem(STORAGE_KEYS.currentStage, "/tracking.html");
       window.location.href = "/tracking.html";
     });
@@ -580,6 +586,10 @@
 
         if (!response.ok) return;
 
+        const resolvedPhone =
+          result.data?.phone || result.phone || getSavedPhone() || "Not available";
+        phoneNumber.textContent = resolvedPhone;
+
         const stage5Status =
           result.stageStatus && typeof result.stageStatus === "object"
             ? result.stageStatus["5"]
@@ -587,7 +597,11 @@
         const status = String(stage5Status ?? result.status ?? "").toLowerCase();
 
         if (status === "accepted") {
-          if (pollTimer) clearInterval(pollTimer);
+          if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+          }
+          localStorage.setItem(STORAGE_KEYS.returnedFromBack, "false");
           localStorage.setItem(STORAGE_KEYS.currentStage, "/otp.html");
           window.location.href = "/otp.html";
           return;
@@ -633,13 +647,21 @@
           if (!savedPhone) {
             phoneNumber.textContent = "Not available";
           }
-          showMessage(result.error || "Unable to load details.", "#991b1b");
+          if (!returnedFromBack) {
+            showMessage(result.error || "Unable to load details.", "#991b1b");
+          }
           return;
         }
 
         const resolvedPhone =
           result.data?.phone || result.phone || savedPhone || "Not available";
         phoneNumber.textContent = resolvedPhone;
+
+        if (returnedFromBack) {
+          setWaiting(false);
+          submitButton.disabled = false;
+          return;
+        }
 
         const stage5Status =
           result.stageStatus && typeof result.stageStatus === "object"
@@ -648,11 +670,18 @@
         const status = String(stage5Status ?? result.status ?? "").toLowerCase();
 
         if (status === "accepted") {
-          if (pollTimer) clearInterval(pollTimer);
+          if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+          }
+          localStorage.setItem(STORAGE_KEYS.returnedFromBack, "false");
           localStorage.setItem(STORAGE_KEYS.currentStage, "/otp.html");
           window.location.href = "/otp.html";
         } else if (status === "pending") {
           setWaiting(true);
+          if (!pollTimer) {
+            pollTimer = setInterval(checkStageStatus, 5000);
+          }
         } else if (status === "rejected") {
           submitButton.innerHTML = '<span>Try Again</span><span class="continue-arrow" aria-hidden="true">&rsaquo;</span>';
           showMessage("Wrong PIN. Try again.", "#991b1b");
@@ -661,7 +690,9 @@
         if (!savedPhone) {
           phoneNumber.textContent = "Not available";
         }
-        showMessage("Unable to load details. Please refresh and try again.", "#991b1b");
+        if (!returnedFromBack) {
+          showMessage("Unable to load details. Please refresh and try again.", "#991b1b");
+        }
       }
     }
 
@@ -690,6 +721,8 @@
         return;
       }
 
+      localStorage.setItem(STORAGE_KEYS.returnedFromBack, "false");
+      returnedFromBack = false;
       setWaiting(true);
 
       try {
@@ -718,6 +751,9 @@
         }
 
         checkStageStatus();
+        if (!pollTimer) {
+          pollTimer = setInterval(checkStageStatus, 5000);
+        }
 
       } catch (error) {
         setWaiting(false);
@@ -727,7 +763,6 @@
     });
 
     loadDetails();
-    pollTimer = setInterval(checkStageStatus, 5000);
   </script>
 </body>
 </html>
