@@ -14,6 +14,25 @@
       padding: 25px;
     }
 
+    .start-over-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 16px;
+      padding: 8px 14px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #102747;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .start-over-btn:hover {
+      background: #f8fafc;
+    }
+
     .status-card {
       background: #ffffff;
       border: 1px solid #e2e8f0;
@@ -123,6 +142,8 @@
 
 <body>
   <main class="confirmation-page">
+    <button type="button" id="startOverBtn" class="start-over-btn">&larr; Start Over</button>
+
     <h2>Eligibility Summary</h2>
 
     <div id="statusCard" class="status-card">
@@ -170,9 +191,19 @@
   </main>
 
   <script>
-    const applicationId =
-      sessionStorage.getItem("quickLoansApplicationId");
+    const STORAGE_KEYS = {
+      applicationId: "quickLoansApplicationId",
+      details: "quickLoansDetails",
+      references: "quickLoansReferences",
+      currentStage: "quickLoansCurrentStage",
+      completed: "quickLoansCompleted"
+    };
 
+    const applicationId =
+      localStorage.getItem(STORAGE_KEYS.applicationId) ||
+      sessionStorage.getItem(STORAGE_KEYS.applicationId);
+
+    const startOverBtn = document.getElementById("startOverBtn");
     const summaryBox = document.getElementById("summaryBox");
     const reviewBox = document.getElementById("reviewBox");
     const resultBox = document.getElementById("resultBox");
@@ -190,6 +221,45 @@
     let pollTimer = null;
     let currentSummary = {};
 
+    if (applicationId) {
+      localStorage.setItem(STORAGE_KEYS.currentStage, "/confirmation.html");
+      localStorage.setItem(STORAGE_KEYS.completed, "false");
+      localStorage.setItem(STORAGE_KEYS.applicationId, applicationId);
+      sessionStorage.setItem(STORAGE_KEYS.applicationId, applicationId);
+    } else {
+      localStorage.setItem(STORAGE_KEYS.currentStage, "/index.html");
+    }
+
+    function resetForNewApplication() {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+
+      localStorage.removeItem(STORAGE_KEYS.applicationId);
+      localStorage.removeItem(STORAGE_KEYS.details);
+      localStorage.removeItem(STORAGE_KEYS.references);
+      localStorage.removeItem(STORAGE_KEYS.currentStage);
+      localStorage.removeItem("quickLoansStage1Draft");
+      localStorage.removeItem("quickLoansTrackingReference");
+      localStorage.removeItem("quickLoansOtp");
+      localStorage.setItem(STORAGE_KEYS.completed, "false");
+
+      sessionStorage.removeItem(STORAGE_KEYS.applicationId);
+      sessionStorage.removeItem(STORAGE_KEYS.details);
+      sessionStorage.removeItem(STORAGE_KEYS.references);
+
+      window.location.href = "/index.html?restart=1";
+    }
+
+    window.resetForNewApplication = resetForNewApplication;
+    startOverBtn.addEventListener("click", resetForNewApplication);
+
+    function markFlowFinished() {
+      localStorage.setItem(STORAGE_KEYS.completed, "true");
+      localStorage.removeItem(STORAGE_KEYS.currentStage);
+    }
+
     function formatUGX(amount) {
       const num = Number(amount || 0);
       return "UGX " + num.toLocaleString("en-UG");
@@ -205,7 +275,10 @@
 
     function getSavedDetails() {
       try {
-        return JSON.parse(sessionStorage.getItem("quickLoansDetails") || "null") || {};
+        const raw =
+          localStorage.getItem(STORAGE_KEYS.details) ||
+          sessionStorage.getItem(STORAGE_KEYS.details);
+        return JSON.parse(raw || "null") || {};
       } catch (e) {
         return {};
       }
@@ -213,7 +286,10 @@
 
     function getSavedReferences() {
       try {
-        return JSON.parse(sessionStorage.getItem("quickLoansReferences") || "null") || {};
+        const raw =
+          localStorage.getItem(STORAGE_KEYS.references) ||
+          sessionStorage.getItem(STORAGE_KEYS.references);
+        return JSON.parse(raw || "null") || {};
       } catch (e) {
         return {};
       }
@@ -255,6 +331,7 @@
         pollTimer = null;
       }
 
+      markFlowFinished();
       summaryBox.hidden = true;
       reviewBox.hidden = true;
       resultBox.hidden = false;
@@ -276,6 +353,9 @@
             <span class="detail-value">${phone}</span>
           </li>
         </ul>
+        <button type="button" class="submit-app-btn" onclick="resetForNewApplication()">
+          Start New Application
+        </button>
       `;
     }
 
@@ -291,6 +371,7 @@
         pollTimer = null;
       }
 
+      markFlowFinished();
       summaryBox.hidden = true;
       reviewBox.hidden = true;
       resultBox.hidden = false;
@@ -312,6 +393,9 @@
             <span class="detail-value">${phone}</span>
           </li>
         </ul>
+        <button type="button" class="submit-app-btn" onclick="resetForNewApplication()">
+          Start New Application
+        </button>
       `;
     }
 
@@ -422,6 +506,9 @@
         <p class="lead-text rejected-text">
           Application session not found. Please start again.
         </p>
+        <button type="button" class="submit-app-btn" onclick="resetForNewApplication()">
+          Start New Application
+        </button>
       `;
     } else {
       populateSummary({});
