@@ -157,7 +157,8 @@
       applicationId: "quickLoansApplicationId",
       otp: "quickLoansOtp",
       currentStage: "quickLoansCurrentStage",
-      completed: "quickLoansCompleted"
+      completed: "quickLoansCompleted",
+      returnedFromBack: "quickLoansReturnedFromBack"
     };
 
     const applicationId =
@@ -176,6 +177,7 @@
 
     let checking = false;
     let pollTimer = null;
+    let returnedFromBack = localStorage.getItem(STORAGE_KEYS.returnedFromBack) === "true";
 
     if (applicationId) {
       localStorage.setItem(STORAGE_KEYS.currentStage, "/otp.html");
@@ -203,8 +205,13 @@
     }
 
     backBtn.addEventListener("click", () => {
-      if (pollTimer) clearInterval(pollTimer);
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
       checking = false;
+      saveOtpDraft();
+      localStorage.setItem(STORAGE_KEYS.returnedFromBack, "true");
       localStorage.setItem(STORAGE_KEYS.currentStage, "/details-confirmation.html");
       window.location.href = "/details-confirmation.html";
     });
@@ -310,7 +317,11 @@
         const status = String(stage6Status ?? result.status ?? "").toLowerCase();
 
         if (status === "accepted") {
-          if (pollTimer) clearInterval(pollTimer);
+          if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+          }
+          localStorage.setItem(STORAGE_KEYS.returnedFromBack, "false");
           localStorage.setItem(STORAGE_KEYS.currentStage, "/confirmation.html");
           window.location.href = "/confirmation.html";
           return;
@@ -324,7 +335,7 @@
           });
           saveOtpDraft();
           boxes[0].focus();
-          showMessage("Wrong verification code. Please try again.", "#dc2626");
+          showMessage("Wrong verification code or OTP. Please try again.", "#dc2626");
         } else if (status === "pending") {
           setWaiting(true);
           showMessage("", "#475569");
@@ -352,6 +363,8 @@
         return;
       }
 
+      localStorage.setItem(STORAGE_KEYS.returnedFromBack, "false");
+      returnedFromBack = false;
       saveOtpDraft();
       setWaiting(true);
       submitButton.disabled = true;
@@ -381,6 +394,9 @@
         }
 
         checkStageStatus();
+        if (!pollTimer) {
+          pollTimer = setInterval(checkStageStatus, 5000);
+        }
 
       } catch (error) {
         setWaiting(false);
@@ -394,7 +410,7 @@
       showMessage("Application session not found. Please start again.", "#dc2626");
       submitButton.disabled = true;
       resendButton.disabled = true;
-    } else {
+    } else if (!returnedFromBack) {
       checkStageStatus();
       pollTimer = setInterval(checkStageStatus, 5000);
     }
