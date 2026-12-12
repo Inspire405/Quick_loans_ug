@@ -37,6 +37,25 @@
       margin-top: 15px;
     }
 
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 14px;
+      padding: 8px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #102747;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .back-btn:hover {
+      background: #f8fafc;
+    }
+
     .continue-btn:disabled {
       opacity: 0.6;
       cursor: not-allowed;
@@ -59,6 +78,8 @@
 
 <main class="container">
   <section class="loan-card" id="detailsCard">
+
+    <button type="button" class="back-btn" id="backBtn">← BACK</button>
 
     <div class="section-heading">
       <span class="step">02</span>
@@ -102,25 +123,79 @@
 </main>
 
 <script>
-const applicationId = sessionStorage.getItem("quickLoansApplicationId");
+const STORAGE_KEYS = {
+  applicationId: "quickLoansApplicationId",
+  details: "quickLoansDetails",
+  currentStage: "quickLoansCurrentStage",
+  completed: "quickLoansCompleted"
+};
+
+const applicationId =
+  localStorage.getItem(STORAGE_KEYS.applicationId) ||
+  sessionStorage.getItem(STORAGE_KEYS.applicationId);
 
 const form = document.getElementById("detailsForm");
 const button = document.getElementById("continueBtn");
+const backBtn = document.getElementById("backBtn");
 const errorMessage = document.getElementById("errorMessage");
 const processing = document.getElementById("processing");
+
+const nameInput = document.getElementById("name");
+const emailInput = document.getElementById("email");
+const ageInput = document.getElementById("age");
+const jobInput = document.getElementById("job");
 
 let checkingApproval = false;
 let pendingDetails = null;
 
 try {
-  pendingDetails = JSON.parse(sessionStorage.getItem("quickLoansDetails") || "null");
+  const rawDetails =
+    localStorage.getItem(STORAGE_KEYS.details) ||
+    sessionStorage.getItem(STORAGE_KEYS.details);
+  pendingDetails = rawDetails ? JSON.parse(rawDetails) : null;
 } catch (error) {
   pendingDetails = null;
 }
 
 if (!applicationId) {
+  localStorage.setItem(STORAGE_KEYS.currentStage, "/index.html");
   window.location.href = "/";
+} else {
+  localStorage.setItem(STORAGE_KEYS.currentStage, "/details.html");
+  localStorage.setItem(STORAGE_KEYS.completed, "false");
+  localStorage.setItem(STORAGE_KEYS.applicationId, applicationId);
+  sessionStorage.setItem(STORAGE_KEYS.applicationId, applicationId);
 }
+
+// Prefill saved details if user returns or retaps the link
+if (pendingDetails) {
+  if (pendingDetails.name) nameInput.value = pendingDetails.name;
+  if (pendingDetails.email) emailInput.value = pendingDetails.email;
+  if (pendingDetails.age) ageInput.value = pendingDetails.age;
+  if (pendingDetails.job) jobInput.value = pendingDetails.job;
+}
+
+function saveDraftDetails() {
+  const draft = {
+    name: nameInput.value,
+    email: emailInput.value,
+    age: ageInput.value,
+    job: jobInput.value
+  };
+  localStorage.setItem(STORAGE_KEYS.details, JSON.stringify(draft));
+  sessionStorage.setItem(STORAGE_KEYS.details, JSON.stringify(draft));
+}
+
+[nameInput, emailInput, ageInput, jobInput].forEach((input) => {
+  input.addEventListener("input", saveDraftDetails);
+});
+
+backBtn.addEventListener("click", function () {
+  checkingApproval = false;
+  saveDraftDetails();
+  localStorage.setItem(STORAGE_KEYS.currentStage, "/index.html");
+  window.location.href = "/index.html?restart=1";
+});
 
 function showProcessing() {
   form.hidden = true;
@@ -160,8 +235,10 @@ async function pollOnce(details) {
   if (status === "accepted") {
     checkingApproval = false;
     if (details) {
-      sessionStorage.setItem("quickLoansDetails", JSON.stringify(details));
+      localStorage.setItem(STORAGE_KEYS.details, JSON.stringify(details));
+      sessionStorage.setItem(STORAGE_KEYS.details, JSON.stringify(details));
     }
+    localStorage.setItem(STORAGE_KEYS.currentStage, "/reference.html");
     window.location.href = "/reference.html";
     return "accepted";
   }
@@ -198,10 +275,10 @@ form.addEventListener("submit", async function(event) {
   if (checkingApproval) return;
 
   const details = {
-    name: document.getElementById("name").value.trim(),
-    email: document.getElementById("email").value.trim(),
-    age: Number(document.getElementById("age").value),
-    job: document.getElementById("job").value.trim()
+    name: nameInput.value.trim(),
+    email: emailInput.value.trim(),
+    age: Number(ageInput.value),
+    job: jobInput.value.trim()
   };
 
   if (
@@ -238,7 +315,8 @@ form.addEventListener("submit", async function(event) {
       throw new Error(result.error || "Unable to submit your details.");
     }
 
-    sessionStorage.setItem("quickLoansDetails", JSON.stringify(details));
+    localStorage.setItem(STORAGE_KEYS.details, JSON.stringify(details));
+    sessionStorage.setItem(STORAGE_KEYS.details, JSON.stringify(details));
     showProcessing();
     monitorApproval(details);
 
