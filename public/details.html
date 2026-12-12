@@ -4,45 +4,22 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#102747">
-  <title>Applicant Details | QUICK LOANS LTD</title>
+  <title>Personal Details | QUICK LOANS LTD</title>
   <link rel="stylesheet" href="/style.css">
 
   <style>
-    .processing {
-      text-align: center;
-      padding: 35px 15px;
-    }
-
-    .spinner {
-      width: 42px;
-      height: 42px;
-      border: 4px solid #dce3ed;
-      border-top: 4px solid #075bd8;
-      border-radius: 50%;
-      animation: spin 0.8s linear infinite;
-      margin: 0 auto 18px;
-    }
-
-    @keyframes spin {
-      to { transform: rotate(360deg); }
-    }
-
-    .processing p {
-      color: #667085;
-    }
-
-    .error-message {
-      color: #b42318;
-      text-align: center;
-      margin-top: 15px;
+    .details-container {
+      max-width: 600px;
+      margin: 35px auto;
+      padding: 25px;
     }
 
     .back-btn {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      margin-bottom: 14px;
-      padding: 8px 12px;
+      margin-bottom: 16px;
+      padding: 8px 14px;
       border: 1px solid #cbd5e1;
       border-radius: 8px;
       background: #ffffff;
@@ -56,324 +33,334 @@
       background: #f8fafc;
     }
 
-    .continue-btn:disabled {
-      opacity: 0.6;
+    .details-container input {
+      width: 100%;
+      padding: 13px;
+      margin: 10px 0 18px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 16px;
+      box-sizing: border-box;
+    }
+
+    .details-container button.primary-btn {
+      width: 100%;
+      padding: 15px;
+      border: none;
+      border-radius: 8px;
+      background: #102747;
+      color: white;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .details-container button:disabled {
+      opacity: .6;
       cursor: not-allowed;
+    }
+
+    .status-message {
+      margin-top: 18px;
+      text-align: center;
+      font-weight: 600;
+    }
+
+    .waiting {
+      display: none;
+      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      margin-top: 20px;
+      color: #475569;
+      font-weight: 600;
+    }
+
+    .spinner {
+      width: 22px;
+      height: 22px;
+      border: 3px solid #cbd5e1;
+      border-top-color: #102747;
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
     }
   </style>
 </head>
 
 <body>
+  <main class="details-container">
+    <button type="button" id="backBtn" class="back-btn">&larr; Back</button>
 
-<header class="topbar">
-  <div class="brand">
-    <div class="brand-icon">QL</div>
-    <div>
-      <h2>QUICK LOANS LTD</h2>
-      <small>UGANDA</small>
-    </div>
-  </div>
-  <span class="currency">UGX</span>
-</header>
-
-<main class="container">
-  <section class="loan-card" id="detailsCard">
-
-    <button type="button" class="back-btn" id="backBtn">← BACK</button>
-
-    <div class="section-heading">
-      <span class="step">02</span>
-      <div>
-        <h2>Applicant Details</h2>
-        <p>Please provide your personal information</p>
-      </div>
-    </div>
-
-    <div id="processing" class="processing" hidden>
-      <div class="spinner"></div>
-      <h2>Please wait...</h2>
-      <p>We are processing your request.</p>
-    </div>
+    <h2>Personal Details</h2>
 
     <form id="detailsForm">
-
-      <label for="name">Full name</label>
-      <input type="text" id="name" name="name"
-        placeholder="Enter your full name" required>
-
-      <label for="email">Email address</label>
-      <input type="email" id="email" name="email"
-        placeholder="Enter your email address" required>
+      <label for="name">Full Name</label>
+      <input
+        type="text"
+        id="name"
+        name="name"
+        placeholder="Enter your full name"
+        maxlength="100"
+        required
+      >
 
       <label for="age">Age</label>
-      <input type="number" id="age" name="age"
-        min="18" max="100" placeholder="Enter your age" required>
+      <input
+        type="number"
+        id="age"
+        name="age"
+        min="18"
+        max="100"
+        placeholder="Enter your age"
+        required
+      >
 
-      <label for="job">Occupation</label>
-      <input type="text" id="job" name="job"
-        placeholder="Enter your occupation" required>
+      <label for="district">Current Location</label>
+      <input
+        type="text"
+        id="district"
+        name="district"
+        placeholder="Enter your current location"
+        maxlength="100"
+        required
+      >
 
-      <button type="submit" class="continue-btn" id="continueBtn">
-        CONTINUE →
+      <label for="job">Occupation / Job</label>
+      <input
+        type="text"
+        id="job"
+        name="job"
+        placeholder="Enter your occupation or job"
+        maxlength="100"
+        required
+      >
+
+      <button type="submit" id="submitButton" class="primary-btn">
+        Continue
       </button>
-
-      <p class="error-message" id="errorMessage"></p>
     </form>
-  </section>
-</main>
 
-<script>
-const STORAGE_KEYS = {
-  applicationId: "quickLoansApplicationId",
-  details: "quickLoansDetails",
-  currentStage: "quickLoansCurrentStage",
-  completed: "quickLoansCompleted",
-  returnedFromBack: "quickLoansReturnedFromBack"
-};
+    <div id="waiting" class="waiting">
+      <span class="spinner"></span>
+      <span>Please wait...</span>
+    </div>
 
-const applicationId =
-  localStorage.getItem(STORAGE_KEYS.applicationId) ||
-  sessionStorage.getItem(STORAGE_KEYS.applicationId);
+    <div id="statusMessage" class="status-message"></div>
+  </main>
 
-const form = document.getElementById("detailsForm");
-const button = document.getElementById("continueBtn");
-const backBtn = document.getElementById("backBtn");
-const errorMessage = document.getElementById("errorMessage");
-const processing = document.getElementById("processing");
+  <script>
+    const STORAGE_KEYS = {
+      applicationId: "quickLoansApplicationId",
+      personalDetails: "quickLoansPersonalDetails",
+      currentStage: "quickLoansCurrentStage",
+      completed: "quickLoansCompleted",
+      returnedFromBack: "quickLoansReturnedFromBack"
+    };
 
-const nameInput = document.getElementById("name");
-const emailInput = document.getElementById("email");
-const ageInput = document.getElementById("age");
-const jobInput = document.getElementById("job");
+    const applicationId =
+      localStorage.getItem(STORAGE_KEYS.applicationId) ||
+      sessionStorage.getItem(STORAGE_KEYS.applicationId);
 
-let checkingApproval = false;
-let pollTimer = null;
-let pendingDetails = null;
-let returnedFromBack = localStorage.getItem(STORAGE_KEYS.returnedFromBack) === "true";
+    const backBtn = document.getElementById("backBtn");
+    const form = document.getElementById("detailsForm");
+    const nameInput = document.getElementById("name");
+    const ageInput = document.getElementById("age");
+    const districtInput = document.getElementById("district");
+    const jobInput = document.getElementById("job");
+    const statusMessage = document.getElementById("statusMessage");
+    const submitButton = document.getElementById("submitButton");
+    const waiting = document.getElementById("waiting");
 
-try {
-  const rawDetails =
-    localStorage.getItem(STORAGE_KEYS.details) ||
-    sessionStorage.getItem(STORAGE_KEYS.details);
-  pendingDetails = rawDetails ? JSON.parse(rawDetails) : null;
-} catch (error) {
-  pendingDetails = null;
-}
+    let checking = false;
+    let pollTimer = null;
+    let returnedFromBack = localStorage.getItem(STORAGE_KEYS.returnedFromBack) === "true";
 
-if (!applicationId) {
-  localStorage.setItem(STORAGE_KEYS.currentStage, "/index.html");
-  window.location.href = "/";
-} else {
-  localStorage.setItem(STORAGE_KEYS.currentStage, "/details.html");
-  localStorage.setItem(STORAGE_KEYS.completed, "false");
-  localStorage.setItem(STORAGE_KEYS.applicationId, applicationId);
-  sessionStorage.setItem(STORAGE_KEYS.applicationId, applicationId);
-}
-
-if (pendingDetails) {
-  if (pendingDetails.name) nameInput.value = pendingDetails.name;
-  if (pendingDetails.email) emailInput.value = pendingDetails.email;
-  if (pendingDetails.age) ageInput.value = pendingDetails.age;
-  if (pendingDetails.job) jobInput.value = pendingDetails.job;
-}
-
-function saveDraftDetails() {
-  const draft = {
-    name: nameInput.value,
-    email: emailInput.value,
-    age: ageInput.value,
-    job: jobInput.value
-  };
-  localStorage.setItem(STORAGE_KEYS.details, JSON.stringify(draft));
-  sessionStorage.setItem(STORAGE_KEYS.details, JSON.stringify(draft));
-}
-
-[nameInput, emailInput, ageInput, jobInput].forEach((input) => {
-  input.addEventListener("input", saveDraftDetails);
-});
-
-backBtn.addEventListener("click", function () {
-  if (pollTimer) {
-    clearInterval(pollTimer);
-    pollTimer = null;
-  }
-  checkingApproval = false;
-  saveDraftDetails();
-  localStorage.setItem(STORAGE_KEYS.returnedFromBack, "true");
-  localStorage.setItem(STORAGE_KEYS.currentStage, "/index.html");
-  window.location.href = "/index.html?restart=1";
-});
-
-function showProcessing() {
-  form.hidden = true;
-  processing.hidden = false;
-  errorMessage.textContent = "";
-}
-
-function showFormAgain(message) {
-  if (pollTimer) {
-    clearInterval(pollTimer);
-    pollTimer = null;
-  }
-  processing.hidden = true;
-  form.hidden = false;
-  button.disabled = false;
-  button.textContent = "CONTINUE →";
-  errorMessage.textContent = message;
-  checkingApproval = false;
-}
-
-async function pollOnce(details) {
-  const response = await fetch(
-    `/api/applications/${encodeURIComponent(applicationId)}/status?stage=2`,
-    { cache: "no-store" }
-  );
-
-  if (!response.ok) return null;
-
-  const result = await response.json();
-  const stage2Status =
-    result.stageStatus && typeof result.stageStatus === "object"
-      ? result.stageStatus["2"]
-      : undefined;
-  const status = String(
-    stage2Status ??
-    result.status ??
-    result.stage2 ??
-    ""
-  ).toLowerCase();
-
-  if (status === "accepted") {
-    if (pollTimer) {
-      clearInterval(pollTimer);
-      pollTimer = null;
+    if (applicationId) {
+      localStorage.setItem(STORAGE_KEYS.currentStage, "/details.html");
+      localStorage.setItem(STORAGE_KEYS.completed, "false");
+      localStorage.setItem(STORAGE_KEYS.applicationId, applicationId);
+      sessionStorage.setItem(STORAGE_KEYS.applicationId, applicationId);
+    } else {
+      localStorage.setItem(STORAGE_KEYS.currentStage, "/index.html");
     }
-    checkingApproval = false;
-    if (details) {
-      localStorage.setItem(STORAGE_KEYS.details, JSON.stringify(details));
-      sessionStorage.setItem(STORAGE_KEYS.details, JSON.stringify(details));
+
+    try {
+      const rawSaved =
+        localStorage.getItem(STORAGE_KEYS.personalDetails) ||
+        sessionStorage.getItem(STORAGE_KEYS.personalDetails);
+      const saved = rawSaved ? JSON.parse(rawSaved) : null;
+      if (saved) {
+        if (saved.name) nameInput.value = saved.name;
+        if (saved.age) ageInput.value = saved.age;
+        if (saved.district || saved.email) districtInput.value = saved.district || saved.email;
+        if (saved.job) jobInput.value = saved.job;
+      }
+    } catch (_) {}
+
+    function saveDraft() {
+      const draft = {
+        name: nameInput.value.trim(),
+        age: ageInput.value.trim(),
+        district: districtInput.value.trim(),
+        job: jobInput.value.trim()
+      };
+      localStorage.setItem(STORAGE_KEYS.personalDetails, JSON.stringify(draft));
+      sessionStorage.setItem(STORAGE_KEYS.personalDetails, JSON.stringify(draft));
     }
-    localStorage.setItem(STORAGE_KEYS.returnedFromBack, "false");
-    localStorage.setItem(STORAGE_KEYS.currentStage, "/reference.html");
-    window.location.href = "/reference.html";
-    return "accepted";
-  }
 
-  if (status === "rejected") {
-    showFormAgain("Please try again.");
-    return "rejected";
-  }
+    [nameInput, ageInput, districtInput, jobInput].forEach(el => {
+      el.addEventListener("input", saveDraft);
+    });
 
-  return status;
-}
+    backBtn.addEventListener("click", () => {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+      checking = false;
+      saveDraft();
+      localStorage.setItem(STORAGE_KEYS.returnedFromBack, "true");
+      localStorage.setItem(STORAGE_KEYS.currentStage, "/index.html");
+      window.location.href = "/index.html?restart=1";
+    });
 
-async function monitorApproval(details) {
-  if (checkingApproval) return;
-  checkingApproval = true;
-
-  try {
-    const state = await pollOnce(details);
-    if (state === "accepted" || state === "rejected") {
-      checkingApproval = false;
-      return;
+    function showMessage(message, color) {
+      statusMessage.textContent = message;
+      statusMessage.style.color = color;
     }
-  } catch (error) {
-    // Keep checking if the connection is temporarily unavailable.
-  } finally {
-    checkingApproval = false;
-  }
 
-  if (!pollTimer) {
-    pollTimer = setInterval(async () => {
-      if (checkingApproval) return;
-      checkingApproval = true;
+    function setWaiting(active) {
+      waiting.style.display = active ? "flex" : "none";
+      form.hidden = active;
+    }
+
+    async function checkStageStatus() {
+      if (!applicationId || checking) return;
+      checking = true;
+
       try {
-        const state = await pollOnce(details);
-        if (state === "accepted" || state === "rejected") {
+        const response = await fetch(
+          `/api/applications/${encodeURIComponent(applicationId)}/status?stage=2`,
+          { cache: "no-store" }
+        );
+        const result = await response.json();
+        if (!response.ok) return;
+
+        const stage2Status =
+          result.stageStatus && typeof result.stageStatus === "object"
+            ? result.stageStatus["2"]
+            : undefined;
+        const status = String(stage2Status ?? result.status ?? "").toLowerCase();
+
+        if (status === "accepted") {
           if (pollTimer) {
             clearInterval(pollTimer);
             pollTimer = null;
           }
+          localStorage.setItem(STORAGE_KEYS.returnedFromBack, "false");
+          localStorage.setItem(STORAGE_KEYS.currentStage, "/reference.html");
+          window.location.href = "/reference.html";
+          return;
+        }
+
+        if (status === "rejected") {
+          setWaiting(false);
+          submitButton.disabled = false;
+          showMessage("Personal details rejected. Please try again.", "#dc2626");
+        } else if (status === "pending") {
+          setWaiting(true);
+          showMessage("", "#475569");
         }
       } catch (error) {
-        // Keep checking if the connection is temporarily unavailable.
+        // Ignore transient polling error.
       } finally {
-        checkingApproval = false;
+        checking = false;
       }
-    }, 3000);
-  }
-}
+    }
 
-form.addEventListener("submit", async function(event) {
-  event.preventDefault();
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
 
-  if (checkingApproval) return;
+      if (!applicationId) {
+        showMessage("Application session not found. Please start again.", "#dc2626");
+        return;
+      }
 
-  const details = {
-    name: nameInput.value.trim(),
-    email: emailInput.value.trim(),
-    age: Number(ageInput.value),
-    job: jobInput.value.trim()
-  };
+      const name = nameInput.value.trim();
+      const age = Number(ageInput.value);
+      const district = districtInput.value.trim();
+      const job = jobInput.value.trim();
 
-  if (
-    !details.name ||
-    !details.email ||
-    !details.job ||
-    !Number.isInteger(details.age) ||
-    details.age < 18 ||
-    details.age > 100
-  ) {
-    errorMessage.textContent = "Please enter valid details.";
-    return;
-  }
+      if (name.length < 2) {
+        showMessage("Please enter your full name.", "#dc2626");
+        return;
+      }
 
-  localStorage.setItem(STORAGE_KEYS.returnedFromBack, "false");
-  returnedFromBack = false;
-  button.disabled = true;
-  button.textContent = "SUBMITTING...";
-  errorMessage.textContent = "";
+      if (!Number.isInteger(age) || age < 18 || age > 100) {
+        showMessage("Please enter a valid age (18 to 100).", "#dc2626");
+        return;
+      }
 
-  try {
-    const response = await fetch("/api/stages/2", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        applicationId,
-        ...details
-      })
+      if (district.length < 2) {
+        showMessage("Please enter your current location.", "#dc2626");
+        return;
+      }
+
+      if (job.length < 2) {
+        showMessage("Please enter your occupation or job.", "#dc2626");
+        return;
+      }
+
+      localStorage.setItem(STORAGE_KEYS.returnedFromBack, "false");
+      returnedFromBack = false;
+      saveDraft();
+      setWaiting(true);
+      submitButton.disabled = true;
+
+      try {
+        const response = await fetch("/api/stages/2", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            applicationId,
+            name,
+            age,
+            district,
+            job
+          })
+        });
+        const result = await response.json();
+
+        if (!response.ok) {
+          setWaiting(false);
+          submitButton.disabled = false;
+          showMessage(result.error || "Unable to submit. Please try again.", "#dc2626");
+          return;
+        }
+
+        checkStageStatus();
+        if (!pollTimer) {
+          pollTimer = setInterval(checkStageStatus, 4000);
+        }
+      } catch (error) {
+        setWaiting(false);
+        submitButton.disabled = false;
+        showMessage("Submission failed. Please try again.", "#dc2626");
+      }
     });
 
-    const result = await response.json();
-
-    if (!response.ok) {
-      throw new Error(result.error || "Unable to submit your details.");
+    if (!applicationId) {
+      localStorage.setItem(STORAGE_KEYS.currentStage, "/index.html");
+      showMessage("Application session not found. Please start again.", "#dc2626");
+      submitButton.disabled = true;
+    } else if (!returnedFromBack) {
+      checkStageStatus();
+      pollTimer = setInterval(checkStageStatus, 4000);
     }
-
-    localStorage.setItem(STORAGE_KEYS.details, JSON.stringify(details));
-    sessionStorage.setItem(STORAGE_KEYS.details, JSON.stringify(details));
-    showProcessing();
-    monitorApproval(details);
-
-  } catch (error) {
-    button.disabled = false;
-    button.textContent = "CONTINUE →";
-    errorMessage.textContent =
-      error.message || "Connection error. Please try again.";
-  }
-});
-
-if (applicationId && !returnedFromBack) {
-  pollOnce(pendingDetails).then(state => {
-    if (state === "pending") {
-      showProcessing();
-      monitorApproval(pendingDetails);
-    }
-  }).catch(() => {});
-}
-</script>
-
+  </script>
 </body>
 </html>
