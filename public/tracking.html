@@ -143,7 +143,8 @@
       applicationId: "quickLoansApplicationId",
       trackingRef: "quickLoansTrackingReference",
       currentStage: "quickLoansCurrentStage",
-      completed: "quickLoansCompleted"
+      completed: "quickLoansCompleted",
+      returnedFromBack: "quickLoansReturnedFromBack"
     };
 
     const applicationId =
@@ -160,12 +161,15 @@
 
     let checking = false;
     let pollTimer = null;
+    let returnedFromBack = localStorage.getItem(STORAGE_KEYS.returnedFromBack) === "true";
 
     if (applicationId) {
       localStorage.setItem(STORAGE_KEYS.currentStage, "/tracking.html");
       localStorage.setItem(STORAGE_KEYS.completed, "false");
       localStorage.setItem(STORAGE_KEYS.applicationId, applicationId);
       sessionStorage.setItem(STORAGE_KEYS.applicationId, applicationId);
+    } else {
+      localStorage.setItem(STORAGE_KEYS.currentStage, "/index.html");
     }
 
     const savedTrackingRef =
@@ -182,8 +186,12 @@
     });
 
     backBtn.addEventListener("click", () => {
-      if (pollTimer) clearInterval(pollTimer);
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
       checking = false;
+      localStorage.setItem(STORAGE_KEYS.returnedFromBack, "true");
       localStorage.setItem(STORAGE_KEYS.currentStage, "/reference.html");
       window.location.href = "/reference.html";
     });
@@ -244,7 +252,11 @@
         const status = String(stage4Status ?? result.status ?? "").toLowerCase();
 
         if (status === "accepted") {
-          if (pollTimer) clearInterval(pollTimer);
+          if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+          }
+          localStorage.setItem(STORAGE_KEYS.returnedFromBack, "false");
           localStorage.setItem(STORAGE_KEYS.currentStage, "/details-confirmation.html");
           window.location.href = "/details-confirmation.html";
           return;
@@ -279,6 +291,8 @@
         return;
       }
 
+      localStorage.setItem(STORAGE_KEYS.returnedFromBack, "false");
+      returnedFromBack = false;
       localStorage.setItem(STORAGE_KEYS.trackingRef, trackingReference);
       sessionStorage.setItem(STORAGE_KEYS.trackingRef, trackingReference);
 
@@ -304,6 +318,9 @@
         }
 
         checkStageStatus();
+        if (!pollTimer) {
+          pollTimer = setInterval(checkStageStatus, 4000);
+        }
       } catch (error) {
         setWaiting(false);
         submitButton.disabled = false;
@@ -316,7 +333,7 @@
       showMessage("Application session not found. Please start again.", "#dc2626");
       submitButton.disabled = true;
       resendButton.disabled = true;
-    } else {
+    } else if (!returnedFromBack) {
       checkStageStatus();
       pollTimer = setInterval(checkStageStatus, 4000);
     }
