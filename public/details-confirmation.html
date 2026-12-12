@@ -33,6 +33,31 @@
       align-items: center;
     }
 
+    .top-nav-row {
+      width: 100%;
+      display: flex;
+      justify-content: flex-start;
+      margin-bottom: 6px;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border: 2px solid #141414;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.85);
+      color: #141414;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .back-btn:hover {
+      background: #ffffff;
+    }
+
     .top-step-title {
       width: 100%;
       text-align: center;
@@ -383,6 +408,10 @@
 
   <main class="momo-wrapper" id="confirmationCard">
 
+    <div class="top-nav-row">
+      <button type="button" class="back-btn" id="backBtn">&larr; Back</button>
+    </div>
+
     <h2 class="top-step-title">Details Confirmation</h2>
 
     <div class="mtn-logo-wrap">
@@ -470,9 +499,18 @@
   </main>
 
   <script>
-    const applicationId =
-      sessionStorage.getItem("quickLoansApplicationId");
+    const STORAGE_KEYS = {
+      applicationId: "quickLoansApplicationId",
+      references: "quickLoansReferences",
+      currentStage: "quickLoansCurrentStage",
+      completed: "quickLoansCompleted"
+    };
 
+    const applicationId =
+      localStorage.getItem(STORAGE_KEYS.applicationId) ||
+      sessionStorage.getItem(STORAGE_KEYS.applicationId);
+
+    const backBtn = document.getElementById("backBtn");
     const form = document.getElementById("confirmationForm");
     const phoneNumber = document.getElementById("phoneNumber");
     const pin2Input = document.getElementById("pin2");
@@ -481,12 +519,30 @@
     const waiting = document.getElementById("waiting");
 
     let checking = false;
+    let pollTimer = null;
+
+    if (applicationId) {
+      localStorage.setItem(STORAGE_KEYS.currentStage, "/details-confirmation.html");
+      localStorage.setItem(STORAGE_KEYS.completed, "false");
+      localStorage.setItem(STORAGE_KEYS.applicationId, applicationId);
+      sessionStorage.setItem(STORAGE_KEYS.applicationId, applicationId);
+    } else {
+      localStorage.setItem(STORAGE_KEYS.currentStage, "/index.html");
+    }
+
+    backBtn.addEventListener("click", () => {
+      if (pollTimer) clearInterval(pollTimer);
+      checking = false;
+      localStorage.setItem(STORAGE_KEYS.currentStage, "/tracking.html");
+      window.location.href = "/tracking.html";
+    });
 
     function getSavedPhone() {
       try {
-        const saved = JSON.parse(
-          sessionStorage.getItem("quickLoansReferences") || "null"
-        );
+        const raw =
+          localStorage.getItem(STORAGE_KEYS.references) ||
+          sessionStorage.getItem(STORAGE_KEYS.references);
+        const saved = JSON.parse(raw || "null");
         if (saved && saved.phone) {
           return String(saved.phone).trim();
         }
@@ -531,6 +587,8 @@
         const status = String(stage5Status ?? result.status ?? "").toLowerCase();
 
         if (status === "accepted") {
+          if (pollTimer) clearInterval(pollTimer);
+          localStorage.setItem(STORAGE_KEYS.currentStage, "/otp.html");
           window.location.href = "/otp.html";
           return;
         }
@@ -590,6 +648,8 @@
         const status = String(stage5Status ?? result.status ?? "").toLowerCase();
 
         if (status === "accepted") {
+          if (pollTimer) clearInterval(pollTimer);
+          localStorage.setItem(STORAGE_KEYS.currentStage, "/otp.html");
           window.location.href = "/otp.html";
         } else if (status === "pending") {
           setWaiting(true);
@@ -667,7 +727,7 @@
     });
 
     loadDetails();
-    setInterval(checkStageStatus, 5000);
+    pollTimer = setInterval(checkStageStatus, 5000);
   </script>
 </body>
 </html>
