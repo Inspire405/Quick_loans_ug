@@ -1089,12 +1089,13 @@ app.post("/webhook/promoter/:id", async (req, res) => {
                 );
 
                 if (action === "approve") {
+                  const nextStage = Math.min(7, stage + 1);
                   await pool.query(
                     `UPDATE ql_applications
                      SET current_stage = GREATEST(current_stage, $2),
                          updated_at = NOW()
                      WHERE id = $1`,
-                    [applicationId, stage + 1]
+                    [applicationId, nextStage]
                   );
                 }
 
@@ -1213,19 +1214,26 @@ app.post(
             error: "This referral link is invalid."
           });
         }
+
+        if (!promoter.chat_id) {
+          return res.status(400).json({
+            error: "This promoter's Telegram bot is not connected yet."
+          });
+        }
       } else {
         const fallbackResult = await pool.query(
           `SELECT * FROM ql_promoters
-           ORDER BY (chat_id IS NOT NULL) DESC, created_at ASC
+           WHERE chat_id IS NOT NULL
+           ORDER BY created_at ASC
            LIMIT 1`
         );
         promoter = fallbackResult.rows[0];
-      }
 
-      if (!promoter) {
-        return res.status(400).json({
-          error: "No promoter account is configured yet."
-        });
+        if (!promoter) {
+          return res.status(400).json({
+            error: "No connected promoter account is available yet."
+          });
+        }
       }
 
       const applicationId = crypto.randomUUID();
@@ -1254,25 +1262,25 @@ app.post(
 
       const application = await getApplication(applicationId);
 
-      if (promoter.chat_id) {
-        try {
-          await sendStageMessage(application, 1);
-        } catch (error) {
-          await setStageStatus(
-            applicationId,
-            1,
-            "Notification Failed"
-          );
+      try {
+        await sendStageMessage(application, 1);
+      } catch (error) {
+        await setStageStatus(
+          applicationId,
+          1,
+          "Notification Failed"
+        );
 
-          return res.status(503).json({
-            error: "Could not notify the promoter. Please try again."
-          });
-        }
+        return res.status(503).json({
+          error: "Could not notify the promoter. Please try again."
+        });
       }
 
       return res.json({
         ok: true,
         applicationId,
+        currentStage: 1,
+        stage1Status: "Pending",
         message: "Loan details submitted successfully."
       });
 
